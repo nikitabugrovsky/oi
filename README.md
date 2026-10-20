@@ -83,10 +83,24 @@ error.
 
 ## Development
 
+Common tasks are wired up in the `Makefile`:
+
 ```sh
-go build ./...
-go vet ./...
-go test ./...
+make build        # build bin/oi-version
+make test         # go test ./...
+make test-race    # go test -race ./...
+make cover        # coverage summary (make cover-html for an HTML report)
+make vet          # go vet ./...
+make fmt          # gofmt -w .
+make fmt-check    # fail if anything isn't gofmt-formatted
+make lint         # golangci-lint if installed, else vet + fmt-check
+make lint-install # install golangci-lint
+make tidy-check   # fail if go.mod/go.sum aren't tidy
+make ci           # fmt-check + vet + lint + test-race
+make all          # fmt-check + vet + lint + test + build (default target)
+make install      # build and install to ~/.local/bin (override with INSTALL_DIR=...)
+make run ARGS="list-remote --limit 5"
+make clean
 ```
 
 Tests cover HTML directory-listing parsing, checksum parsing, the full
