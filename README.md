@@ -50,6 +50,11 @@ oi which
 # Remove a version (use --force if it's the active one)
 oi uninstall 4.21.3
 
+# Pull pre-release/engineering builds (e.g. ahead-of-GA 4.23.0-ec.1) from
+# OpenShift's CI release-controller instead of the stable public mirror
+oi --source ci list-remote
+oi --source ci install 4.23.0-ec.1
+
 # Point a PATH location (default: ~/.local/bin/openshift-install) at the
 # oi-managed binary, instead of editing PATH
 oi link
@@ -94,6 +99,26 @@ If you run an internal mirror with the same directory layout as
 ```sh
 oi --mirror-url https://mirror.example.internal/openshift-v4/clients/ocp/ list-remote
 ```
+
+## Pre-release / engineering builds (`--source ci`)
+
+`--source ci` points oi at `openshift-release-artifacts.apps.ci.l2s4.p1.openshiftapps.com`,
+the host OpenShift's CI release-controller links to from its "Download the
+installer" button. It carries builds that haven't reached (or never will
+reach) the public mirror — engineering candidates (`-ec.N`) and other
+pre-GA tags — which is how you can get `openshift-install` for a version
+like `4.23.0-ec.1` before `4.23` GAs.
+
+**These are unsupported, pre-release artifacts** (OpenShift's own site says
+so), not official releases — `oi` prints a warning whenever `--source ci`
+is in effect. The host happens to use the same directory layout and
+`sha256sum.txt` format as the stable mirror, so checksum verification works
+the same way; if a specific version ever isn't where that convention
+predicts, oi transparently falls back to scraping the real download link
+off the corresponding release-controller page
+(`openshift-release.apps.ci.l2s4.p1.openshiftapps.com`) before giving up.
+
+`--mirror-url` always takes precedence over `--source` if both are given.
 
 ## Platform support
 

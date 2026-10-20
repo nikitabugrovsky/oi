@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -44,6 +45,34 @@ func TestParseVersionIndex(t *testing.T) {
 	for _, bad := range mustExclude {
 		if seen[bad] {
 			t.Errorf("channel alias %q should have been excluded", bad)
+		}
+	}
+}
+
+func TestParseVersionIndexCIArtifactsHost(t *testing.T) {
+	data, err := os.ReadFile("testdata/ci_index.html")
+	if err != nil {
+		t.Fatalf("reading fixture: %v", err)
+	}
+
+	versions := ParseVersionIndex(string(data))
+	seen := make(map[string]bool, len(versions))
+	for _, v := range versions {
+		seen[v] = true
+	}
+
+	mustContain := []string{"4.11.16", "4.23.0-ec.1", "5.1.0-ec.1"}
+	for _, want := range mustContain {
+		if !seen[want] {
+			t.Errorf("expected %q in parsed CI versions", want)
+		}
+	}
+
+	// Timestamped nightly/CI builds contain extra hyphens beyond a single
+	// dotted prerelease field and must stay excluded.
+	for _, v := range versions {
+		if strings.Contains(v, "nightly") || strings.Contains(v, ".ci-") {
+			t.Errorf("nightly/CI build %q should have been excluded", v)
 		}
 	}
 }
@@ -180,6 +209,95 @@ func TestClientListVersionsAndDownload(t *testing.T) {
 	}
 	if n != int64(len(tarball)) || !bytes.Equal(downloaded.Bytes(), tarball) {
 		t.Fatalf("Download returned unexpected bytes (n=%d, want %d)", n, len(tarball))
+	}
+}
+
+// TestClientReleaseControllerFallback simulates a version whose artifacts
+// don't live at the guessed <BaseURL>/<version>/ location (the guessed URL
+// 404s), forcing the client to scrape the release-controller's "Download
+// the installer" link to find the real location instead.
+func TestClientReleaseControllerFallback(t *testing.T) {
+	const version = "4.23.0-ec.1"
+	const binaryContents = "#!/bin/sh\necho fake-openshift-install\n"
+	tarball := buildFakeTarball(t, binaryContents)
+	sum := sha256.Sum256(tarball)
+	artifactName := "openshift-install-linux-" + version + ".tar.gz"
+	checksumLine := hex.EncodeToString(sum[:]) + "  " + artifactName + "\n"
+
+	// The "real" artifacts live at a path the client wouldn't guess on its
+	// own: /actual-location/<version>/... rather than /<version>/...
+	artifactsMux := http.NewServeMux()
+	artifactsMux.HandleFunc("/actual-location/"+version+"/sha256sum.txt", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(checksumLine))
+	})
+	artifactsMux.HandleFunc("/actual-location/"+version+"/"+artifactName, func(w http.ResponseWriter, r *http.Request) {
+		w.Write(tarball)
+	})
+	artifactsSrv := httptest.NewServer(artifactsMux)
+	defer artifactsSrv.Close()
+
+	var requestedPages []string
+	rcMux := http.NewServeMux()
+	rcMux.HandleFunc("/releasestream/4-dev-preview/release/"+version, func(w http.ResponseWriter, r *http.Request) {
+		requestedPages = append(requestedPages, r.URL.Path)
+		fmt.Fprintf(w, `<a href="%s/actual-location/%s">Download the installer</a>`, artifactsSrv.URL, version)
+	})
+	rcSrv := httptest.NewServer(rcMux)
+	defer rcSrv.Close()
+
+	// BaseURL deliberately points somewhere with nothing at <version>/, so
+	// every direct request 404s and the fallback must kick in.
+	c := New(artifactsSrv.URL + "/wrong-base/")
+	c.ReleaseControllerBaseURL = rcSrv.URL + "/"
+
+	sums, err := c.Checksums(context.Background(), version)
+	if err != nil {
+		t.Fatalf("Checksums: %v", err)
+	}
+	if sums[artifactName] == "" {
+		t.Fatal("expected a checksum entry after fallback resolution")
+	}
+	if len(requestedPages) != 1 {
+		t.Fatalf("expected exactly one release-controller page request, got %v", requestedPages)
+	}
+
+	// A second call for the same version must reuse the cached fallback
+	// base rather than hitting the release-controller again.
+	var downloaded bytes.Buffer
+	n, err := c.Download(context.Background(), version, Target{"linux", "amd64"}, &downloaded)
+	if err != nil {
+		t.Fatalf("Download: %v", err)
+	}
+	if n != int64(len(tarball)) || !bytes.Equal(downloaded.Bytes(), tarball) {
+		t.Fatalf("Download returned unexpected bytes (n=%d, want %d)", n, len(tarball))
+	}
+	if len(requestedPages) != 1 {
+		t.Fatalf("expected the fallback resolution to be cached, got %d release-controller requests", len(requestedPages))
+	}
+}
+
+func TestClientReleaseControllerFallbackAllStreams404(t *testing.T) {
+	const version = "9.9.9-ec.1"
+
+	rcMux := http.NewServeMux()
+	rcMux.HandleFunc("/releasestream/9-dev-preview/release/"+version, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	})
+	rcMux.HandleFunc("/releasestream/9-stable/release/"+version, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	})
+	rcSrv := httptest.NewServer(rcMux)
+	defer rcSrv.Close()
+
+	artifactsSrv := httptest.NewServer(http.NewServeMux()) // nothing served, everything 404s
+	defer artifactsSrv.Close()
+
+	c := New(artifactsSrv.URL + "/")
+	c.ReleaseControllerBaseURL = rcSrv.URL + "/"
+
+	_, err := c.Checksums(context.Background(), version)
+	if err == nil {
+		t.Fatal("expected an error when both the guess and the fallback fail")
 	}
 }
 

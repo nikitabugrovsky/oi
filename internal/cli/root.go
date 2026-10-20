@@ -2,6 +2,9 @@
 package cli
 
 import (
+	"fmt"
+	"os"
+
 	"github.com/spf13/cobra"
 
 	"github.com/nbugrovs/oi/internal/mirror"
@@ -10,6 +13,7 @@ import (
 
 type app struct {
 	mirrorURL string
+	source    string
 	home      string
 
 	mirror *mirror.Client
@@ -35,7 +39,8 @@ func (a *app) newRootCmd() *cobra.Command {
 		},
 	}
 
-	cmd.PersistentFlags().StringVar(&a.mirrorURL, "mirror-url", "", "Base URL of the OpenShift client mirror (defaults to the public mirror; override for disconnected/internal mirrors)")
+	cmd.PersistentFlags().StringVar(&a.mirrorURL, "mirror-url", "", "Base URL of the OpenShift client mirror (overrides --source; use for disconnected/internal mirrors)")
+	cmd.PersistentFlags().StringVar(&a.source, "source", "stable", `Release source: "stable" (public mirror.openshift.com) or "ci" (unsupported pre-release/engineering builds from OpenShift's CI release-controller)`)
 	cmd.PersistentFlags().StringVar(&a.home, "home", "", "oi data directory (defaults to $OI_HOME or ~/.oi)")
 
 	cmd.AddCommand(
@@ -62,6 +67,33 @@ func (a *app) init() error {
 		home = h
 	}
 	a.store = store.New(home)
-	a.mirror = mirror.New(a.mirrorURL)
+
+	baseURL := a.mirrorURL
+	if baseURL == "" {
+		switch a.source {
+		case "", "stable":
+			baseURL = mirror.DefaultBaseURL
+		case "ci":
+			baseURL = mirror.CIArtifactsBaseURL
+		default:
+			return fmt.Errorf(`unknown --source %q (expected "stable" or "ci")`, a.source)
+		}
+	}
+	a.mirror = mirror.New(baseURL)
 	return nil
+}
+
+// usingCISource reports whether the effective mirror is the unsupported
+// pre-release CI artifacts host, so commands can surface a warning.
+func (a *app) usingCISource() bool {
+	return a.mirror != nil && a.mirror.BaseURL == mirror.CIArtifactsBaseURL
+}
+
+// warnIfCISource prints a one-line caveat to stderr when pulling from the
+// unsupported pre-release CI source, without interfering with stdout
+// output that scripts might parse.
+func (a *app) warnIfCISource() {
+	if a.usingCISource() {
+		fmt.Fprintln(os.Stderr, "warning: --source ci serves unsupported pre-release/engineering builds, not official releases")
+	}
 }

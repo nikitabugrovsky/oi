@@ -17,6 +17,7 @@ func (a *app) newListRemoteCmd() *cobra.Command {
 		Short:   "List openshift-install versions available on the mirror",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			a.warnIfCISource()
 
 			if _, err := mirror.ArtifactName("0.0.0", a.store.Target); err != nil {
 				return err

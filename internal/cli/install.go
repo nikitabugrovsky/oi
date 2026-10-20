@@ -20,6 +20,7 @@ func (a *app) newInstallCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			version := args[0]
 			ctx := cmd.Context()
+			a.warnIfCISource()
 
 			if a.store.IsInstalled(version) {
 				fmt.Printf("%s is already installed\n", version)
