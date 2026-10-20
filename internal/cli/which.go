@@ -16,7 +16,7 @@ func (a *app) newWhichCmd() *cobra.Command {
 				return err
 			}
 			if current == "" {
-				return fmt.Errorf("no version is active (run: oi-version use <version>)")
+				return fmt.Errorf("no version is active (run: oi use <version>)")
 			}
 			fmt.Println(a.store.BinaryPath(current))
 			return nil

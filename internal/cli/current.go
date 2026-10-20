@@ -16,7 +16,7 @@ func (a *app) newCurrentCmd() *cobra.Command {
 				return err
 			}
 			if current == "" {
-				fmt.Println("no version is active (run: oi-version use <version>)")
+				fmt.Println("no version is active (run: oi use <version>)")
 				return nil
 			}
 			fmt.Printf("%s (%s)\n", current, a.store.ActiveLink())

@@ -1,4 +1,4 @@
-module github.com/nbugrovs/oi-version
+module github.com/nbugrovs/oi
 
 go 1.26.8
 

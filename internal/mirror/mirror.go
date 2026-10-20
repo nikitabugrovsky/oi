@@ -12,7 +12,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/nbugrovs/oi-version/internal/semverutil"
+	"github.com/nbugrovs/oi/internal/semverutil"
 )
 
 // DefaultBaseURL is the public OpenShift client mirror.

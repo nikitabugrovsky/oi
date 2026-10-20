@@ -1,4 +1,4 @@
-# oi-version
+# oi
 
 A small version manager for the `openshift-install` binary, modeled on tools
 like [bob](https://github.com/MordechaiHadad/bob) for Neovim. It downloads
@@ -10,63 +10,62 @@ via a managed symlink.
 ## Install
 
 ```sh
-go build -o ~/.local/bin/oi-version ./cmd/oi-version
+go build -o ~/.local/bin/oi ./cmd/oi
 ```
 
-Then either add `~/.oi-version/bin` to your `PATH`:
+Then either add `~/.oi/bin` to your `PATH`:
 
 ```sh
-export PATH="$HOME/.oi-version/bin:$PATH"
+export PATH="$HOME/.oi/bin:$PATH"
 ```
 
 or, if you'd rather not touch `PATH`, point an existing PATH location at it
-(see `oi-version link` below) — useful if something like
+(see `oi link` below) — useful if something like
 `~/.local/bin/openshift-install` already exists and is shadowing the one
-oi-version manages.
+oi manages.
 
 ## Usage
 
 ```sh
 # See what's available on the mirror (newest first)
-oi-version list-remote
-oi-version list-remote --limit 0   # no limit
+oi list-remote
+oi list-remote --limit 0   # no limit
 
 # Install a version (downloads + verifies sha256 + unpacks)
-oi-version install 4.22.19
+oi install 4.22.19
 
 # Install and immediately switch to it
-oi-version install 4.22.19 --use
+oi install 4.22.19 --use
 
 # Switch between already-installed versions
-oi-version use 4.21.3
+oi use 4.21.3
 
 # See what's installed locally, and which one is active
-oi-version list
+oi list
 
 # See the active version / binary path
-oi-version current
-oi-version which
+oi current
+oi which
 
 # Remove a version (use --force if it's the active one)
-oi-version uninstall 4.21.3
+oi uninstall 4.21.3
 
 # Point a PATH location (default: ~/.local/bin/openshift-install) at the
-# oi-version-managed binary, instead of editing PATH
-oi-version link
-oi-version link /usr/local/bin/openshift-install
-oi-version link --force   # replace/backup whatever is currently there
+# oi-managed binary, instead of editing PATH
+oi link
+oi link /usr/local/bin/openshift-install
+oi link --force   # replace/backup whatever is currently there
 ```
 
 ### `link`: fixing a shadowed `openshift-install`
 
-If `which openshift-install` doesn't match `oi-version current`/`which`,
-something earlier in `PATH` (often a manually downloaded binary at
-`~/.local/bin/openshift-install`) is shadowing the version oi-version
-manages. Running `oi-version link` points that path at oi-version's active
-symlink instead, so it stays correct across future `oi-version use` calls
-without ever needing to be re-run. If a real file already exists there, you
-need `--force`; the existing file is renamed to
-`<path>.pre-oi-version` rather than deleted.
+If `which openshift-install` doesn't match `oi current`/`which`, something
+earlier in `PATH` (often a manually downloaded binary at
+`~/.local/bin/openshift-install`) is shadowing the version oi manages.
+Running `oi link` points that path at oi's active symlink instead, so it
+stays correct across future `oi use` calls without ever needing to be
+re-run. If a real file already exists there, you need `--force`; the
+existing file is renamed to `<path>.pre-oi` rather than deleted.
 
 ### `list`/`list-remote` markers
 
@@ -79,21 +78,21 @@ need `--force`; the existing file is renamed to
 ## Layout
 
 ```
-~/.oi-version/
+~/.oi/
   versions/<os>-<arch>/<version>/openshift-install
   bin/openshift-install -> ../versions/<os>-<arch>/<version>/openshift-install
   cache/
 ```
 
-Override the data directory with `$OI_VERSION_HOME` or `--home`.
+Override the data directory with `$OI_HOME` or `--home`.
 
 ## Disconnected / internal mirrors
 
 If you run an internal mirror with the same directory layout as
-`mirror.openshift.com`, point oi-version at it:
+`mirror.openshift.com`, point oi at it:
 
 ```sh
-oi-version --mirror-url https://mirror.example.internal/openshift-v4/clients/ocp/ list-remote
+oi --mirror-url https://mirror.example.internal/openshift-v4/clients/ocp/ list-remote
 ```
 
 ## Platform support
@@ -107,7 +106,7 @@ error.
 Common tasks are wired up in the `Makefile`:
 
 ```sh
-make build        # build bin/oi-version
+make build        # build bin/oi
 make test         # go test ./...
 make test-race    # go test -race ./...
 make cover        # coverage summary (make cover-html for an HTML report)

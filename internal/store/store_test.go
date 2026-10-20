@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/nbugrovs/oi-version/internal/mirror"
+	"github.com/nbugrovs/oi/internal/mirror"
 )
 
 func newTestStore(t *testing.T) *Store {

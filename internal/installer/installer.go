@@ -13,8 +13,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/nbugrovs/oi-version/internal/mirror"
-	"github.com/nbugrovs/oi-version/internal/store"
+	"github.com/nbugrovs/oi/internal/mirror"
+	"github.com/nbugrovs/oi/internal/store"
 )
 
 const binaryName = "openshift-install"
@@ -76,7 +76,7 @@ func (in *Installer) Install(ctx context.Context, version string, opts Options) 
 		expectedSum = sum
 	}
 
-	tmpFile, err := os.CreateTemp("", "oi-version-*.tar.gz")
+	tmpFile, err := os.CreateTemp("", "oi-*.tar.gz")
 	if err != nil {
 		return fmt.Errorf("creating temp file: %w", err)
 	}

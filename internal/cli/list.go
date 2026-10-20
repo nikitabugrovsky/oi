@@ -17,7 +17,7 @@ func (a *app) newListCmd() *cobra.Command {
 				return err
 			}
 			if len(versions) == 0 {
-				fmt.Printf("no versions installed for %s (run: oi-version install <version>)\n", a.store.Target)
+				fmt.Printf("no versions installed for %s (run: oi install <version>)\n", a.store.Target)
 				return nil
 			}
 

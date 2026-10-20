@@ -1,7 +1,7 @@
-// Package store manages oi-version's on-disk layout: installed versions,
-// the active symlink, and the cache directory.
+// Package store manages oi's on-disk layout: installed versions, the
+// active symlink, and the cache directory.
 //
-//	~/.oi-version/
+//	~/.oi/
 //	  versions/<os>-<arch>/<version>/openshift-install
 //	  bin/openshift-install -> ../versions/<os>-<arch>/<version>/openshift-install
 //	  cache/
@@ -14,13 +14,13 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/nbugrovs/oi-version/internal/mirror"
-	"github.com/nbugrovs/oi-version/internal/semverutil"
+	"github.com/nbugrovs/oi/internal/mirror"
+	"github.com/nbugrovs/oi/internal/semverutil"
 )
 
 const binaryName = "openshift-install"
 
-// Store roots all paths at Home (normally ~/.oi-version).
+// Store roots all paths at Home (normally ~/.oi).
 type Store struct {
 	Home   string
 	Target mirror.Target
@@ -37,16 +37,16 @@ func New(home string) *Store {
 	}
 }
 
-// DefaultHome returns ~/.oi-version, honoring $OI_VERSION_HOME if set.
+// DefaultHome returns ~/.oi, honoring $OI_HOME if set.
 func DefaultHome() (string, error) {
-	if h := os.Getenv("OI_VERSION_HOME"); h != "" {
+	if h := os.Getenv("OI_HOME"); h != "" {
 		return h, nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("determining home directory: %w", err)
 	}
-	return filepath.Join(home, ".oi-version"), nil
+	return filepath.Join(home, ".oi"), nil
 }
 
 // VersionsDir is the directory holding all installed versions for the
@@ -142,7 +142,7 @@ func (s *Store) Current() (string, error) {
 // fails if the version is not installed.
 func (s *Store) Use(version string) error {
 	if !s.IsInstalled(version) {
-		return fmt.Errorf("%s is not installed (run: oi-version install %s)", version, version)
+		return fmt.Errorf("%s is not installed (run: oi install %s)", version, version)
 	}
 	if err := s.EnsureLayout(); err != nil {
 		return err
@@ -166,7 +166,7 @@ func (s *Store) Use(version string) error {
 // LinkExternal points an arbitrary PATH location (e.g.
 // ~/.local/bin/openshift-install) at the store's active symlink, so a
 // shell that already has that directory on PATH picks up whichever
-// version is active without needing ~/.oi-version/bin added too.
+// version is active without needing ~/.oi/bin added too.
 //
 // Linking the external path to ActiveLink (rather than directly to a
 // version's binary) means it never needs to be touched again: switching
@@ -211,12 +211,12 @@ func (s *Store) LinkExternal(path string, force bool) (backup string, err error)
 	}
 
 	if !force {
-		return "", fmt.Errorf("%s already exists and isn't managed by oi-version; pass --force to replace it (the existing file will be backed up, not deleted)", path)
+		return "", fmt.Errorf("%s already exists and isn't managed by oi; pass --force to replace it (the existing file will be backed up, not deleted)", path)
 	}
 
-	backup = path + ".pre-oi-version"
+	backup = path + ".pre-oi"
 	if _, statErr := os.Lstat(backup); statErr == nil {
-		backup = fmt.Sprintf("%s.pre-oi-version.%s", path, time.Now().Format("20060102-150405"))
+		backup = fmt.Sprintf("%s.pre-oi.%s", path, time.Now().Format("20060102-150405"))
 	}
 	if err := os.Rename(path, backup); err != nil {
 		return "", fmt.Errorf("backing up %s: %w", path, err)

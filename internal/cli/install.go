@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/nbugrovs/oi-version/internal/installer"
+	"github.com/nbugrovs/oi/internal/installer"
 )
 
 func (a *app) newInstallCmd() *cobra.Command {

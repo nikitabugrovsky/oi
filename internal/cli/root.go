@@ -1,11 +1,11 @@
-// Package cli wires up the oi-version command-line interface.
+// Package cli wires up the oi command-line interface.
 package cli
 
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/nbugrovs/oi-version/internal/mirror"
-	"github.com/nbugrovs/oi-version/internal/store"
+	"github.com/nbugrovs/oi/internal/mirror"
+	"github.com/nbugrovs/oi/internal/store"
 )
 
 type app struct {
@@ -16,7 +16,7 @@ type app struct {
 	store  *store.Store
 }
 
-// Execute runs the oi-version CLI.
+// Execute runs the oi CLI.
 func Execute() error {
 	a := &app{}
 	root := a.newRootCmd()
@@ -25,9 +25,9 @@ func Execute() error {
 
 func (a *app) newRootCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:           "oi-version",
+		Use:           "oi",
 		Short:         "Manage installed versions of openshift-install",
-		Long:          "oi-version downloads, installs, and switches between openshift-install versions, similar to how bob manages Neovim versions.",
+		Long:          "oi downloads, installs, and switches between openshift-install versions, similar to how bob manages Neovim versions.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
@@ -36,7 +36,7 @@ func (a *app) newRootCmd() *cobra.Command {
 	}
 
 	cmd.PersistentFlags().StringVar(&a.mirrorURL, "mirror-url", "", "Base URL of the OpenShift client mirror (defaults to the public mirror; override for disconnected/internal mirrors)")
-	cmd.PersistentFlags().StringVar(&a.home, "home", "", "oi-version data directory (defaults to $OI_VERSION_HOME or ~/.oi-version)")
+	cmd.PersistentFlags().StringVar(&a.home, "home", "", "oi data directory (defaults to $OI_HOME or ~/.oi)")
 
 	cmd.AddCommand(
 		a.newListRemoteCmd(),

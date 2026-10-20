@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/nbugrovs/oi-version/internal/mirror"
+	"github.com/nbugrovs/oi/internal/mirror"
 )
 
 func (a *app) newListRemoteCmd() *cobra.Command {

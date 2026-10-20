@@ -1,5 +1,5 @@
-BINARY     := oi-version
-CMD        := ./cmd/oi-version
+BINARY     := oi
+CMD        := ./cmd/oi
 BUILD_DIR  := bin
 INSTALL_DIR ?= $(HOME)/.local/bin
 GO         := go
@@ -14,17 +14,17 @@ help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
 
 .PHONY: build
-build: ## Build the oi-version binary into bin/
+build: ## Build the oi binary into bin/
 	mkdir -p $(BUILD_DIR)
 	$(GO) build -o $(BUILD_DIR)/$(BINARY) $(CMD)
 
 .PHONY: install
-install: build ## Build and install oi-version to $(INSTALL_DIR) (override with INSTALL_DIR=...)
+install: build ## Build and install oi to $(INSTALL_DIR) (override with INSTALL_DIR=...)
 	mkdir -p $(INSTALL_DIR)
 	install -m 0755 $(BUILD_DIR)/$(BINARY) $(INSTALL_DIR)/$(BINARY)
 
 .PHONY: run
-run: ## Run oi-version with ARGS, e.g. make run ARGS="list-remote --limit 5"
+run: ## Run oi with ARGS, e.g. make run ARGS="list-remote --limit 5"
 	$(GO) run $(CMD) $(ARGS)
 
 .PHONY: test
@@ -84,11 +84,11 @@ tidy: ## Tidy go.mod/go.sum
 
 .PHONY: tidy-check
 tidy-check: ## Fail if go.mod/go.sum are not tidy
-	@cp go.mod /tmp/oi-version-go.mod.bak; cp go.sum /tmp/oi-version-go.sum.bak 2>/dev/null || true
+	@cp go.mod /tmp/oi-go.mod.bak; cp go.sum /tmp/oi-go.sum.bak 2>/dev/null || true
 	@$(GO) mod tidy
-	@diff -q go.mod /tmp/oi-version-go.mod.bak >/dev/null && diff -q go.sum /tmp/oi-version-go.sum.bak >/dev/null || \
-		(echo "go.mod/go.sum are not tidy; run 'make tidy'" && mv /tmp/oi-version-go.mod.bak go.mod && (mv /tmp/oi-version-go.sum.bak go.sum 2>/dev/null || true) && exit 1)
-	@rm -f /tmp/oi-version-go.mod.bak /tmp/oi-version-go.sum.bak
+	@diff -q go.mod /tmp/oi-go.mod.bak >/dev/null && diff -q go.sum /tmp/oi-go.sum.bak >/dev/null || \
+		(echo "go.mod/go.sum are not tidy; run 'make tidy'" && mv /tmp/oi-go.mod.bak go.mod && (mv /tmp/oi-go.sum.bak go.sum 2>/dev/null || true) && exit 1)
+	@rm -f /tmp/oi-go.mod.bak /tmp/oi-go.sum.bak
 
 .PHONY: clean
 clean: ## Remove build artifacts

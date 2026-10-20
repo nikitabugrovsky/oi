@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nbugrovs/oi-version/internal/mirror"
-	"github.com/nbugrovs/oi-version/internal/store"
+	"github.com/nbugrovs/oi/internal/mirror"
+	"github.com/nbugrovs/oi/internal/store"
 )
 
 func buildFakeTarball(t *testing.T, binaryContents string) []byte {

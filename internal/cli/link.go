@@ -14,13 +14,13 @@ func (a *app) newLinkCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "link [path]",
-		Short: "Point a PATH location at the oi-version-managed binary",
+		Short: "Point a PATH location at the oi-managed binary",
 		Long: "Point a PATH location (default: ~/.local/bin/openshift-install) at the " +
-			"oi-version-managed symlink, so a shell that already has that directory on " +
+			"oi-managed symlink, so a shell that already has that directory on " +
 			"PATH picks up whichever version is active without also needing " +
-			"~/.oi-version/bin on PATH.\n\n" +
-			"Run this once; switching versions with 'oi-version use' keeps working " +
-			"through it automatically. If something other than an oi-version symlink " +
+			"~/.oi/bin on PATH.\n\n" +
+			"Run this once; switching versions with 'oi use' keeps working " +
+			"through it automatically. If something other than an oi-managed symlink " +
 			"already exists at the target path, pass --force to replace it (the " +
 			"existing file is backed up, not deleted).",
 		Args: cobra.MaximumNArgs(1),
