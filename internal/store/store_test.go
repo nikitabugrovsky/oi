@@ -119,6 +119,157 @@ func TestCurrentWithNoActiveVersion(t *testing.T) {
 	}
 }
 
+func TestLinkExternalCreatesWhenMissing(t *testing.T) {
+	s := newTestStore(t)
+	installFake(t, s, "4.22.19")
+	if err := s.Use("4.22.19"); err != nil {
+		t.Fatalf("Use: %v", err)
+	}
+
+	extDir := t.TempDir()
+	extPath := filepath.Join(extDir, "nested", "openshift-install")
+
+	backup, err := s.LinkExternal(extPath, false)
+	if err != nil {
+		t.Fatalf("LinkExternal: %v", err)
+	}
+	if backup != "" {
+		t.Fatalf("expected no backup, got %q", backup)
+	}
+
+	target, err := os.Readlink(extPath)
+	if err != nil {
+		t.Fatalf("Readlink: %v", err)
+	}
+	if target != s.ActiveLink() {
+		t.Fatalf("link target = %q, want %q", target, s.ActiveLink())
+	}
+
+	resolved, err := filepath.EvalSymlinks(extPath)
+	if err != nil {
+		t.Fatalf("EvalSymlinks: %v", err)
+	}
+	if resolved != s.BinaryPath("4.22.19") {
+		t.Fatalf("resolved = %q, want %q", resolved, s.BinaryPath("4.22.19"))
+	}
+}
+
+func TestLinkExternalNoopWhenAlreadyCorrect(t *testing.T) {
+	s := newTestStore(t)
+	installFake(t, s, "4.22.19")
+	if err := s.Use("4.22.19"); err != nil {
+		t.Fatalf("Use: %v", err)
+	}
+	extPath := filepath.Join(t.TempDir(), "openshift-install")
+
+	if _, err := s.LinkExternal(extPath, false); err != nil {
+		t.Fatalf("first LinkExternal: %v", err)
+	}
+	// Calling again without --force must not error, since it's already correct.
+	backup, err := s.LinkExternal(extPath, false)
+	if err != nil {
+		t.Fatalf("second LinkExternal: %v", err)
+	}
+	if backup != "" {
+		t.Fatalf("expected no backup on noop, got %q", backup)
+	}
+}
+
+func TestLinkExternalRefusesExistingFileWithoutForce(t *testing.T) {
+	s := newTestStore(t)
+	installFake(t, s, "4.22.19")
+	if err := s.Use("4.22.19"); err != nil {
+		t.Fatalf("Use: %v", err)
+	}
+
+	extPath := filepath.Join(t.TempDir(), "openshift-install")
+	if err := os.WriteFile(extPath, []byte("pre-existing binary"), 0o755); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	if _, err := s.LinkExternal(extPath, false); err == nil {
+		t.Fatal("expected an error without --force")
+	}
+
+	// The original file must be untouched.
+	got, err := os.ReadFile(extPath)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	if string(got) != "pre-existing binary" {
+		t.Fatalf("pre-existing file was modified: %q", got)
+	}
+}
+
+func TestLinkExternalBacksUpExistingFileWithForce(t *testing.T) {
+	s := newTestStore(t)
+	installFake(t, s, "4.22.19")
+	if err := s.Use("4.22.19"); err != nil {
+		t.Fatalf("Use: %v", err)
+	}
+
+	extPath := filepath.Join(t.TempDir(), "openshift-install")
+	if err := os.WriteFile(extPath, []byte("pre-existing binary"), 0o755); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	backup, err := s.LinkExternal(extPath, true)
+	if err != nil {
+		t.Fatalf("LinkExternal with force: %v", err)
+	}
+	if backup == "" {
+		t.Fatal("expected a backup path")
+	}
+
+	backedUp, err := os.ReadFile(backup)
+	if err != nil {
+		t.Fatalf("reading backup: %v", err)
+	}
+	if string(backedUp) != "pre-existing binary" {
+		t.Fatalf("backup contents = %q, want %q", backedUp, "pre-existing binary")
+	}
+
+	resolved, err := filepath.EvalSymlinks(extPath)
+	if err != nil {
+		t.Fatalf("EvalSymlinks: %v", err)
+	}
+	if resolved != s.BinaryPath("4.22.19") {
+		t.Fatalf("resolved = %q, want %q", resolved, s.BinaryPath("4.22.19"))
+	}
+}
+
+func TestLinkExternalRefusesForeignSymlinkWithoutForce(t *testing.T) {
+	s := newTestStore(t)
+	installFake(t, s, "4.22.19")
+	if err := s.Use("4.22.19"); err != nil {
+		t.Fatalf("Use: %v", err)
+	}
+
+	elsewhere := filepath.Join(t.TempDir(), "elsewhere-binary")
+	if err := os.WriteFile(elsewhere, []byte("x"), 0o755); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	extPath := filepath.Join(t.TempDir(), "openshift-install")
+	if err := os.Symlink(elsewhere, extPath); err != nil {
+		t.Fatalf("Symlink: %v", err)
+	}
+
+	if _, err := s.LinkExternal(extPath, false); err == nil {
+		t.Fatal("expected an error without --force")
+	}
+
+	if _, err := s.LinkExternal(extPath, true); err != nil {
+		t.Fatalf("LinkExternal with force: %v", err)
+	}
+	target, err := os.Readlink(extPath)
+	if err != nil {
+		t.Fatalf("Readlink: %v", err)
+	}
+	if target != s.ActiveLink() {
+		t.Fatalf("link target = %q, want %q", target, s.ActiveLink())
+	}
+}
+
 func TestRemove(t *testing.T) {
 	s := newTestStore(t)
 	installFake(t, s, "4.22.19")

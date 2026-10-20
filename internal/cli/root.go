@@ -46,6 +46,7 @@ func (a *app) newRootCmd() *cobra.Command {
 		a.newCurrentCmd(),
 		a.newUninstallCmd(),
 		a.newWhichCmd(),
+		a.newLinkCmd(),
 	)
 
 	return cmd

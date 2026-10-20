@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/nbugrovs/oi-version/internal/mirror"
 	"github.com/nbugrovs/oi-version/internal/semverutil"
@@ -160,6 +161,71 @@ func (s *Store) Use(version string) error {
 		return fmt.Errorf("activating %s: %w", version, err)
 	}
 	return nil
+}
+
+// LinkExternal points an arbitrary PATH location (e.g.
+// ~/.local/bin/openshift-install) at the store's active symlink, so a
+// shell that already has that directory on PATH picks up whichever
+// version is active without needing ~/.oi-version/bin added too.
+//
+// Linking the external path to ActiveLink (rather than directly to a
+// version's binary) means it never needs to be touched again: switching
+// versions with Use continues to work through it transparently.
+//
+// If path already points at ActiveLink, this is a no-op. If it exists as
+// something else (a plain file, or a symlink elsewhere), it is left alone
+// unless force is true, in which case it is renamed aside (and the backup
+// path is returned) before the new symlink is created.
+func (s *Store) LinkExternal(path string, force bool) (backup string, err error) {
+	link := s.ActiveLink()
+
+	info, err := os.Lstat(path)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return "", fmt.Errorf("checking %s: %w", path, err)
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return "", fmt.Errorf("creating %s: %w", filepath.Dir(path), err)
+		}
+		if err := os.Symlink(link, path); err != nil {
+			return "", fmt.Errorf("linking %s: %w", path, err)
+		}
+		return "", nil
+	}
+
+	if info.Mode()&os.ModeSymlink != 0 {
+		existing, readErr := os.Readlink(path)
+		if readErr == nil && existing == link {
+			return "", nil
+		}
+		if !force {
+			return "", fmt.Errorf("%s already exists as a symlink to %s; pass --force to relink it to %s", path, existing, link)
+		}
+		if err := os.Remove(path); err != nil {
+			return "", fmt.Errorf("removing existing symlink %s: %w", path, err)
+		}
+		if err := os.Symlink(link, path); err != nil {
+			return "", fmt.Errorf("linking %s: %w", path, err)
+		}
+		return "", nil
+	}
+
+	if !force {
+		return "", fmt.Errorf("%s already exists and isn't managed by oi-version; pass --force to replace it (the existing file will be backed up, not deleted)", path)
+	}
+
+	backup = path + ".pre-oi-version"
+	if _, statErr := os.Lstat(backup); statErr == nil {
+		backup = fmt.Sprintf("%s.pre-oi-version.%s", path, time.Now().Format("20060102-150405"))
+	}
+	if err := os.Rename(path, backup); err != nil {
+		return "", fmt.Errorf("backing up %s: %w", path, err)
+	}
+	if err := os.Symlink(link, path); err != nil {
+		_ = os.Rename(backup, path)
+		return "", fmt.Errorf("linking %s: %w", path, err)
+	}
+	return backup, nil
 }
 
 // Remove deletes an installed version. If it is the active version, Remove

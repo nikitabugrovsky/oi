@@ -13,12 +13,16 @@ via a managed symlink.
 go build -o ~/.local/bin/oi-version ./cmd/oi-version
 ```
 
-Add `~/.oi-version/bin` to your `PATH` so the active `openshift-install`
-symlink is picked up:
+Then either add `~/.oi-version/bin` to your `PATH`:
 
 ```sh
 export PATH="$HOME/.oi-version/bin:$PATH"
 ```
+
+or, if you'd rather not touch `PATH`, point an existing PATH location at it
+(see `oi-version link` below) — useful if something like
+`~/.local/bin/openshift-install` already exists and is shadowing the one
+oi-version manages.
 
 ## Usage
 
@@ -45,7 +49,24 @@ oi-version which
 
 # Remove a version (use --force if it's the active one)
 oi-version uninstall 4.21.3
+
+# Point a PATH location (default: ~/.local/bin/openshift-install) at the
+# oi-version-managed binary, instead of editing PATH
+oi-version link
+oi-version link /usr/local/bin/openshift-install
+oi-version link --force   # replace/backup whatever is currently there
 ```
+
+### `link`: fixing a shadowed `openshift-install`
+
+If `which openshift-install` doesn't match `oi-version current`/`which`,
+something earlier in `PATH` (often a manually downloaded binary at
+`~/.local/bin/openshift-install`) is shadowing the version oi-version
+manages. Running `oi-version link` points that path at oi-version's active
+symlink instead, so it stays correct across future `oi-version use` calls
+without ever needing to be re-run. If a real file already exists there, you
+need `--force`; the existing file is renamed to
+`<path>.pre-oi-version` rather than deleted.
 
 ### `list`/`list-remote` markers
 
