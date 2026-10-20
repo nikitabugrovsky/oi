@@ -23,7 +23,17 @@ func (a *app) newListRemoteCmd() *cobra.Command {
 				return err
 			}
 
-			versions, err := a.mirror.ListVersions(ctx)
+			var versions []string
+			var err error
+			if a.usingCISource() {
+				// The CI artifacts host's own directory listing is just a
+				// pruned cache, not an index of releases: it can miss real
+				// accepted builds and retain stale ones. The release-
+				// controller's stream pages are the authoritative source.
+				versions, err = a.mirror.ListCIReleases(ctx)
+			} else {
+				versions, err = a.mirror.ListVersions(ctx)
+			}
 			if err != nil {
 				return err
 			}

@@ -120,6 +120,18 @@ off the corresponding release-controller page
 
 `--mirror-url` always takes precedence over `--source` if both are given.
 
+### Where `list-remote --source ci` actually gets its data from
+
+`list-remote` does **not** list what's in that artifacts host's own
+directory — that listing is just a pruned CI artifact cache, not an index
+of releases, and was found to both miss real accepted builds (an entire
+patch branch can be absent) and retain stale old leftovers with no way to
+tell they're outdated. Instead, `list-remote --source ci` reads the
+release-controller's own `X-dev-preview`/`X-stable` stream pages, which
+track every build's real `Accepted`/`Rejected` phase, and only lists
+`Accepted` ones. The artifacts host is still used for the actual download
+once you run `install`.
+
 ## Platform support
 
 Host OS/arch is auto-detected. `openshift-install` is only published for

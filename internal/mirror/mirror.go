@@ -49,6 +49,32 @@ var versionDirRE = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$`)
 // "Download the installer" link.
 var downloadLinkRE = regexp.MustCompile(`<a href="([^"]+)">Download the installer</a>`)
 
+// streamLinkRE finds the release-controller's top-level "X-dev-preview" and
+// "X-stable" streams from its index page, via each stream section's "Full
+// list with upgrade graph" link. These streams' full-list pages are the
+// authoritative record of accepted releases; unlike that, per-minor
+// "-0.ci"/"-0.nightly" streams (continuous, unnamed builds) are not
+// included.
+var streamLinkRE = regexp.MustCompile(`href="/releasestream/(\d+-(?:dev-preview|stable))">Full list`)
+
+// streamRowRE extracts a (tag, phase) pair from a row of a release-
+// controller stream's full-list page
+// (https://.../releasestream/<stream>), e.g.:
+//
+//	<a ... href="/releasestream/4-stable/release/4.22.19">4.22.19</a></td>
+//	<td class="text-success">Accepted</td>
+//
+// The phase cell's opening tag sometimes carries extra attributes (e.g. a
+// title explaining a manual "Accepted*" override), so its attributes
+// aren't matched strictly, and the phase word is captured without
+// requiring the trailing "*" some manually-accepted rows have.
+var streamRowRE = regexp.MustCompile(`href="/releasestream/[^"]+/release/([^"]+)">[^<]*</a></td>\s*<td[^>]*>([A-Za-z]+)`)
+
+// knownCIStreams is used if discovering streams from the release-controller
+// index page fails, so a transient parsing hiccup doesn't make --source ci
+// list-remote come back empty.
+var knownCIStreams = []string{"4-dev-preview", "4-stable", "5-dev-preview", "5-stable"}
+
 // errNotFound marks a 404 response so callers can tell "nothing there" apart
 // from other failures (and decide whether a fallback lookup makes sense).
 var errNotFound = errors.New("not found")
@@ -243,6 +269,108 @@ func ParseVersionIndex(html string) []string {
 		versions = append(versions, href)
 	}
 	return versions
+}
+
+// ListCIReleases returns every Accepted release tag from the release-
+// controller's "X-dev-preview" and "X-stable" streams, sorted newest first.
+//
+// Unlike CIArtifactsBaseURL's flat artifact-cache directory (which is just
+// a pruned cache and can miss real releases or retain stale ones), these
+// stream pages are the release-controller's authoritative, phase-labeled
+// record of what was actually built and accepted.
+func (c *Client) ListCIReleases(ctx context.Context) ([]string, error) {
+	streams, err := c.discoverCIStreams(ctx)
+	if err != nil {
+		streams = knownCIStreams
+	}
+
+	seen := make(map[string]bool)
+	var versions []string
+	var errs []string
+	for _, stream := range streams {
+		releases, err := c.listStreamReleases(ctx, stream)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("%s: %v", stream, err))
+			continue
+		}
+		for tag, phase := range releases {
+			if phase != "Accepted" {
+				continue
+			}
+			if !versionDirRE.MatchString(tag) || !semverutil.IsValid(tag) {
+				continue
+			}
+			if seen[tag] {
+				continue
+			}
+			seen[tag] = true
+			versions = append(versions, tag)
+		}
+	}
+
+	if len(versions) == 0 && len(errs) > 0 {
+		return nil, fmt.Errorf("fetching CI release streams: %s", strings.Join(errs, "; "))
+	}
+
+	semverutil.SortDescending(versions)
+	return versions, nil
+}
+
+// discoverCIStreams finds the release-controller's top-level "X-dev-preview"
+// and "X-stable" stream names from its index page.
+func (c *Client) discoverCIStreams(ctx context.Context) ([]string, error) {
+	resp, err := c.get(ctx, c.ReleaseControllerBaseURL)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("reading release-controller index: %w", err)
+	}
+
+	seen := make(map[string]bool)
+	var streams []string
+	for _, m := range streamLinkRE.FindAllStringSubmatch(string(body), -1) {
+		if seen[m[1]] {
+			continue
+		}
+		seen[m[1]] = true
+		streams = append(streams, m[1])
+	}
+	if len(streams) == 0 {
+		return nil, fmt.Errorf("no release streams found on %s", c.ReleaseControllerBaseURL)
+	}
+	return streams, nil
+}
+
+// listStreamReleases fetches and parses a single stream's full-list page.
+func (c *Client) listStreamReleases(ctx context.Context, stream string) (map[string]string, error) {
+	url := c.ReleaseControllerBaseURL + "releasestream/" + stream
+	resp, err := c.get(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", url, err)
+	}
+	return ParseStreamReleases(string(body)), nil
+}
+
+// ParseStreamReleases extracts tag -> phase ("Accepted", "Rejected", ...)
+// pairs from a release-controller stream's full-list page
+// (https://.../releasestream/<stream>). It is exported for testing against
+// fixture data and is independent of any network access.
+func ParseStreamReleases(html string) map[string]string {
+	releases := make(map[string]string)
+	for _, m := range streamRowRE.FindAllStringSubmatch(html, -1) {
+		releases[m[1]] = m[2]
+	}
+	return releases
 }
 
 // Checksums fetches and parses sha256sum.txt for a version, returning a map

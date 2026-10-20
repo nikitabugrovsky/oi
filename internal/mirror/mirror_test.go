@@ -77,6 +77,179 @@ func TestParseVersionIndexCIArtifactsHost(t *testing.T) {
 	}
 }
 
+func TestParseStreamReleases(t *testing.T) {
+	data, err := os.ReadFile("testdata/rc_stream_4-stable.html")
+	if err != nil {
+		t.Fatalf("reading fixture: %v", err)
+	}
+
+	releases := ParseStreamReleases(string(data))
+
+	want := map[string]string{
+		"4.22.19": "Accepted",
+		// These two were the exact releases found missing from the flat
+		// CI artifacts-cache directory listing; regressing their parsing
+		// here would silently reintroduce that bug.
+		"4.21.39": "Accepted",
+		"4.20.43": "Accepted",
+		"4.14.47": "Rejected",
+	}
+	for tag, phase := range want {
+		if got := releases[tag]; got != phase {
+			t.Errorf("releases[%q] = %q, want %q", tag, got, phase)
+		}
+	}
+}
+
+func TestParseStreamReleasesManuallyAccepted(t *testing.T) {
+	data, err := os.ReadFile("testdata/rc_stream_4-dev-preview.html")
+	if err != nil {
+		t.Fatalf("reading fixture: %v", err)
+	}
+
+	releases := ParseStreamReleases(string(data))
+
+	// 4.23.0-ec.0's Phase cell has an extra "title" attribute and the
+	// literal text "Accepted*" (manually accepted); both must still parse
+	// as plain "Accepted".
+	if got := releases["4.23.0-ec.0"]; got != "Accepted" {
+		t.Errorf(`releases["4.23.0-ec.0"] = %q, want "Accepted"`, got)
+	}
+	if got := releases["4.23.0-ec.1"]; got != "Accepted" {
+		t.Errorf(`releases["4.23.0-ec.1"] = %q, want "Accepted"`, got)
+	}
+}
+
+func TestDiscoverCIStreams(t *testing.T) {
+	data, err := os.ReadFile("testdata/rc_index.html")
+	if err != nil {
+		t.Fatalf("reading fixture: %v", err)
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Write(data)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	c := New(DefaultBaseURL)
+	c.ReleaseControllerBaseURL = srv.URL + "/"
+
+	streams, err := c.discoverCIStreams(context.Background())
+	if err != nil {
+		t.Fatalf("discoverCIStreams: %v", err)
+	}
+
+	want := []string{"5-dev-preview", "5-stable", "4-dev-preview", "4-stable"}
+	if len(streams) != len(want) {
+		t.Fatalf("discoverCIStreams = %v, want %v", streams, want)
+	}
+	gotSet := make(map[string]bool, len(streams))
+	for _, s := range streams {
+		gotSet[s] = true
+	}
+	for _, w := range want {
+		if !gotSet[w] {
+			t.Errorf("expected stream %q to be discovered", w)
+		}
+	}
+	// Per-minor "-0.ci"/"-0.nightly" streams are noise, not meaningful
+	// install candidates, and must be excluded.
+	for _, bad := range []string{"5.2.0-0.ci", "4.23.0-0.nightly"} {
+		if gotSet[bad] {
+			t.Errorf("stream %q should not have been discovered", bad)
+		}
+	}
+}
+
+func TestClientListCIReleases(t *testing.T) {
+	stableHTML, err := os.ReadFile("testdata/rc_stream_4-stable.html")
+	if err != nil {
+		t.Fatalf("reading fixture: %v", err)
+	}
+	devPreviewHTML, err := os.ReadFile("testdata/rc_stream_4-dev-preview.html")
+	if err != nil {
+		t.Fatalf("reading fixture: %v", err)
+	}
+	indexHTML, err := os.ReadFile("testdata/rc_index.html")
+	if err != nil {
+		t.Fatalf("reading fixture: %v", err)
+	}
+	// Only two of the four discovered streams are actually served; the
+	// client must tolerate the other two failing (e.g. 404) without
+	// losing the releases found elsewhere.
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Write(indexHTML)
+	})
+	mux.HandleFunc("/releasestream/4-stable", func(w http.ResponseWriter, r *http.Request) {
+		w.Write(stableHTML)
+	})
+	mux.HandleFunc("/releasestream/4-dev-preview", func(w http.ResponseWriter, r *http.Request) {
+		w.Write(devPreviewHTML)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	c := New(DefaultBaseURL)
+	c.ReleaseControllerBaseURL = srv.URL + "/"
+
+	versions, err := c.ListCIReleases(context.Background())
+	if err != nil {
+		t.Fatalf("ListCIReleases: %v", err)
+	}
+
+	want := []string{"4.23.0-ec.1", "4.23.0-ec.0", "4.22.19", "4.21.39", "4.20.43"}
+	if len(versions) != len(want) {
+		t.Fatalf("ListCIReleases = %v, want %v", versions, want)
+	}
+	for i := range want {
+		if versions[i] != want[i] {
+			t.Fatalf("ListCIReleases = %v, want %v (sorted newest first)", versions, want)
+		}
+	}
+
+	for _, v := range versions {
+		if v == "4.14.47" {
+			t.Error("Rejected release 4.14.47 should have been excluded")
+		}
+	}
+}
+
+func TestClientListCIReleasesFallsBackToKnownStreamsOnDiscoveryFailure(t *testing.T) {
+	stableHTML, err := os.ReadFile("testdata/rc_stream_4-stable.html")
+	if err != nil {
+		t.Fatalf("reading fixture: %v", err)
+	}
+
+	mux := http.NewServeMux()
+	// Root index 404s, so stream discovery fails and the client must fall
+	// back to knownCIStreams instead of returning nothing.
+	mux.HandleFunc("/releasestream/4-stable", func(w http.ResponseWriter, r *http.Request) {
+		w.Write(stableHTML)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	c := New(DefaultBaseURL)
+	c.ReleaseControllerBaseURL = srv.URL + "/"
+
+	versions, err := c.ListCIReleases(context.Background())
+	if err != nil {
+		t.Fatalf("ListCIReleases: %v", err)
+	}
+	found := false
+	for _, v := range versions {
+		if v == "4.22.19" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected 4.22.19 from the known-streams fallback, got %v", versions)
+	}
+}
+
 func TestParseChecksums(t *testing.T) {
 	f, err := os.Open("testdata/sha256sum.txt")
 	if err != nil {
