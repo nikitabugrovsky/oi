@@ -20,12 +20,12 @@ build: ## Build the oi binary into bin/
 
 .PHONY: install
 install: build ## Build and install oi to $(INSTALL_DIR) (override with INSTALL_DIR=...)
-	mkdir -p $(INSTALL_DIR)
-	install -m 0755 $(BUILD_DIR)/$(BINARY) $(INSTALL_DIR)/$(BINARY)
+	mkdir -p "$(INSTALL_DIR)"
+	install -m 0755 $(BUILD_DIR)/$(BINARY) "$(INSTALL_DIR)/$(BINARY)"
 
 .PHONY: install-release
 install-release: ## Download and install the latest release binary for this platform (INSTALL_DIR=...)
-	INSTALL_DIR=$(INSTALL_DIR) sh scripts/install.sh
+	INSTALL_DIR="$(INSTALL_DIR)" sh scripts/install.sh
 
 .PHONY: run
 run: ## Run oi with ARGS, e.g. make run ARGS="list-remote --limit 5"
@@ -87,12 +87,21 @@ tidy: ## Tidy go.mod/go.sum
 	$(GO) mod tidy
 
 .PHONY: tidy-check
-tidy-check: ## Fail if go.mod/go.sum are not tidy
-	@cp go.mod /tmp/oi-go.mod.bak; cp go.sum /tmp/oi-go.sum.bak 2>/dev/null || true
-	@$(GO) mod tidy
-	@diff -q go.mod /tmp/oi-go.mod.bak >/dev/null && diff -q go.sum /tmp/oi-go.sum.bak >/dev/null || \
-		(echo "go.mod/go.sum are not tidy; run 'make tidy'" && mv /tmp/oi-go.mod.bak go.mod && (mv /tmp/oi-go.sum.bak go.sum 2>/dev/null || true) && exit 1)
-	@rm -f /tmp/oi-go.mod.bak /tmp/oi-go.sum.bak
+tidy-check: ## Fail if go.mod/go.sum aren't tidy
+	@set -eu; \
+	bak=$$(mktemp -d); \
+	trap 'rm -rf "$$bak"' EXIT; \
+	cp go.mod "$$bak/go.mod"; \
+	cp go.sum "$$bak/go.sum"; \
+	$(GO) mod tidy; \
+	if diff -q go.mod "$$bak/go.mod" >/dev/null && diff -q go.sum "$$bak/go.sum" >/dev/null; then \
+		echo "go.mod/go.sum are tidy"; \
+	else \
+		echo "go.mod/go.sum are not tidy; run 'make tidy'"; \
+		cp "$$bak/go.mod" go.mod; \
+		cp "$$bak/go.sum" go.sum; \
+		exit 1; \
+	fi
 
 .PHONY: clean
 clean: ## Remove build artifacts
