@@ -11,7 +11,15 @@ import (
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
 	home := t.TempDir()
-	s := New(home)
+	// Canonicalize the home directory: on macOS, t.TempDir() lives under
+	// /var/folders/... but filepath.EvalSymlinks resolves that to
+	// /private/var/folders/..., which would otherwise make every
+	// resolved-path comparison in these tests fail on darwin.
+	realHome, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		t.Fatalf("EvalSymlinks(%s): %v", home, err)
+	}
+	s := New(realHome)
 	s.Target = mirror.Target{OS: "linux", Arch: "amd64"}
 	if err := s.EnsureLayout(); err != nil {
 		t.Fatalf("EnsureLayout: %v", err)
