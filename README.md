@@ -134,17 +134,12 @@ off the corresponding release-controller page
 
 `--mirror-url` always takes precedence over `--source` if both are given.
 
-### Where `list-remote --source ci` actually gets its data from
-
-`list-remote` does **not** list what's in that artifacts host's own
-directory — that listing is just a pruned CI artifact cache, not an index
-of releases, and was found to both miss real accepted builds (an entire
-patch branch can be absent) and retain stale old leftovers with no way to
-tell they're outdated. Instead, `list-remote --source ci` reads the
-release-controller's own `X-dev-preview`/`X-stable` stream pages, which
-track every build's real `Accepted`/`Rejected` phase, and only lists
-`Accepted` ones. The artifacts host is still used for the actual download
-once you run `install`.
+For `list-remote`, the artifacts host's own directory listing isn't a
+reliable index of releases (it's a pruned cache that can miss accepted
+builds and retain stale ones), so oi instead reads the release-
+controller's authoritative `X-dev-preview`/`X-stable` stream pages and
+lists only `Accepted` builds. Downloads still come from the artifacts
+host.
 
 ## Platform support
 
