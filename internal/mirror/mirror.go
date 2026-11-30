@@ -91,6 +91,14 @@ type Client struct {
 	// lookup described on CIArtifactsBaseURL. Overridable for testing.
 	ReleaseControllerBaseURL string
 
+	// allowFallback enables the release-controller fallback lookup when a
+	// guessed artifact URL 404s. It is set automatically for the CI
+	// artifacts host — whose flat directory layout sometimes doesn't hold —
+	// and stays off for every other mirror, so a disconnected/internal
+	// mirror configured via --mirror-url never silently reaches out to a
+	// public host. Overridable for testing.
+	allowFallback bool
+
 	mu            sync.Mutex
 	resolvedBases map[string]string // version -> fallback base URL, once resolved
 }
@@ -149,6 +157,7 @@ func New(baseURL string) *Client {
 			},
 		},
 		ReleaseControllerBaseURL: defaultReleaseControllerBaseURL,
+		allowFallback:            baseURL == CIArtifactsBaseURL,
 		resolvedBases:            make(map[string]string),
 	}
 }
@@ -198,14 +207,17 @@ func (c *Client) rememberFallback(version, base string) {
 
 // getArtifact fetches a per-version artifact file (the tarball or
 // sha256sum.txt), transparently resolving and retrying once via the
-// release-controller fallback if the guessed URL 404s.
+// release-controller fallback if the guessed URL 404s. The fallback is
+// only used for sources that opted into it (the CI artifacts host);
+// custom mirrors fail with the original missing-artifact error instead
+// of silently reaching out to a public host.
 func (c *Client) getArtifact(ctx context.Context, version, filename string) (*http.Response, error) {
 	fullURL := c.baseFor(version) + filename
 	resp, err := c.get(ctx, fullURL)
 	if err == nil {
 		return resp, nil
 	}
-	if !errors.Is(err, errNotFound) {
+	if !errors.Is(err, errNotFound) || !c.allowFallback {
 		return nil, err
 	}
 
@@ -556,15 +568,18 @@ func (c *Client) ArtifactSize(ctx context.Context, version string, t Target) (in
 	if err == nil && status == http.StatusOK && size >= 0 {
 		return size, nil
 	}
-	if err != nil || status != http.StatusNotFound {
+	if err != nil || status != http.StatusNotFound || !c.allowFallback {
 		return -1, nil
 	}
 
+	// Resolve the fallback without remembering it: this is only a
+	// progress probe, and it must never influence which source the
+	// actual download uses. The download resolves (and caches) the
+	// fallback itself if its own GET legitimately 404s.
 	base, resolveErr := c.resolveFallbackBase(ctx, version)
 	if resolveErr != nil {
 		return -1, nil
 	}
-	c.rememberFallback(version, base)
 
 	status, size, err = c.head(ctx, base+name)
 	if err == nil && status == http.StatusOK && size >= 0 {
