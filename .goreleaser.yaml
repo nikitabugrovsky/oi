@@ -1,0 +1,40 @@
+# GoReleaser configuration: cross-compiles oi for every platform
+# openshift-install itself ships for (linux/darwin on amd64/arm64) and
+# publishes tarballs + checksums as a GitHub Release on tag push.
+version: 2
+
+project_name: oi
+
+builds:
+  - id: oi
+    main: ./cmd/oi
+    binary: oi
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: oi
+    formats: [tar.gz]
+    name_template: >-
+      {{ .ProjectName }}_
+      {{- title .Os }}_
+      {{- if eq .Arch "amd64" }}x86_64{{ else }}{{ .Arch }}{{ end }}
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - Merge pull request
+      - Merge branch
