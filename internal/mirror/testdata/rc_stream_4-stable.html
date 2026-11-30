@@ -1,0 +1,51 @@
+<!-- Trimmed excerpt of a real openshift-release.apps.ci.l2s4.p1.openshiftapps.com
+     /releasestream/4-stable full-list page, kept small for tests. Includes:
+       - a plain Accepted row (4.22.19)
+       - rows the flat CI artifacts-cache directory was found to be
+         missing (4.21.39, 4.20.43), to guard against that regression
+       - a Rejected row (4.14.47), which must be excluded by default -->
+<html>
+<body>
+<table id="4-stable_table" class="table text-nowrap">
+<thead>
+<tr>
+    <th title="The name and version of the release image (as well as the tag it is published under)">Name</th>
+    <th title="The release moves through these stages:&#10;&#10;Pending - still creating release image&#10;Ready - release image created&#10;Accepted - all tests pass&#10;Rejected - some tests failed&#10;Failed - Could not create release image">Phase</th>
+    <th>Started</th>
+    <th title="Tests that failed or are still pending on releases. See release page for more.">Failures</th>
+    <th title="Qualification badges earned by this payload">Qualifiers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+    <td class="text-monospace"><a class="text-success" style="padding-left:15px" href="/releasestream/4-stable/release/4.22.19">4.22.19</a></td>
+    <td class="text-success">Accepted</td>
+    <td title="2026-10-16T15:37:27Z">3 days ago</td>
+    <td> <a title="Failed" class="text-danger" href="https://prow.ci.openshift.org/view/gs/test-platform-results-public/logs/periodic-ci-openshift-release-main-ci-4.22-e2e-aws-upgrade-ovn-single-node/2111195259907084288">aws-ovn-single-node-upgrade-4.22-micro</a></td>
+    <td><a href="/releasestream/4-stable/qualifier/qe" title="QE: Accepted"><span class="badge badge-success qualifier-badge">QE</span></a> </td>
+</tr>
+<tr>
+    <td class="text-monospace"><a class="text-success" style="padding-left:15px" href="/releasestream/4-stable/release/4.21.39">4.21.39</a></td>
+    <td class="text-success">Accepted</td>
+    <td title="2026-10-16T13:30:38Z">4 days ago</td>
+    <td> <a title="Failed" class="text-danger" href="https://prow.ci.openshift.org/view/gs/test-platform-results-public/logs/periodic-ci-openshift-release-main-ci-4.21-upgrade-from-stable-4.20-e2e-gcp-ovn-rt-upgrade/2111113768929857536">gcp-ovn-rt-upgrade-4.21-minor</a></td>
+    <td><a href="/releasestream/4-stable/qualifier/qe" title="QE: Accepted"><span class="badge badge-success qualifier-badge">QE</span></a> </td>
+</tr>
+<tr>
+    <td class="text-monospace"><a class="text-success" style="padding-left:15px" href="/releasestream/4-stable/release/4.20.43">4.20.43</a></td>
+    <td class="text-success">Accepted</td>
+    <td title="2026-10-15T15:22:20Z">4 days ago</td>
+    <td> <a title="Failed" class="text-danger" href="https://prow.ci.openshift.org/view/gs/test-platform-results-public/logs/periodic-ci-openshift-release-main-ci-4.20-e2e-azure-ovn-upgrade/2110753610596880384">azure-ovn-upgrade-4.20-micro</a></td>
+    <td><a href="/releasestream/4-stable/qualifier/qe" title="QE: Accepted"><span class="badge badge-success qualifier-badge">QE</span></a> </td>
+</tr>
+<tr>
+    <td class="text-monospace"><a class="text-danger" style="padding-left:15px" href="/releasestream/4-stable/release/4.14.47">4.14.47</a></td>
+    <td class="text-danger">Rejected</td>
+    <td title="2025-02-13T09:29:42Z">20 months ago</td>
+    <td> <a title="Failed" class="text-danger" href="https://prow.ci.openshift.org/view/gs/test-platform-results/logs/periodic-ci-openshift-release-master-ci-4.14-upgrade-from-stable-4.13-e2e-gcp-ovn-rt-upgrade/1890054549138313216">gcp-ovn-rt-upgrade-4.14-minor</a></td>
+    <td></td>
+</tr>
+</tbody>
+</table>
+</body>
+</html>

@@ -1,0 +1,6 @@
+/oi
+/bin/
+/dist/
+*.tar.gz
+*.test
+coverage.out

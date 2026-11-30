@@ -1,0 +1,19 @@
+# CodeRabbit configuration — https://docs.coderabbit.ai/reference/configuration
+# Requires the CodeRabbit GitHub App to be installed on the repository:
+# https://github.com/apps/coderabbitai
+language: en
+early_access: false
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches: []
+
+chat:
+  auto_reply: true
