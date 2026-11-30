@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseVersionIndex(t *testing.T) {
@@ -178,9 +179,11 @@ func TestClientListCIReleases(t *testing.T) {
 	}
 	// Only two of the four discovered streams are actually served; the
 	// client must tolerate the other two failing (e.g. 404) without
-	// losing the releases found elsewhere.
+	// losing the releases found elsewhere. The index is registered on
+	// the exact-root pattern so unserved stream paths really do 404
+	// instead of falling into a "/" catch-all.
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/{$}", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(indexHTML)
 	})
 	mux.HandleFunc("/releasestream/4-stable", func(w http.ResponseWriter, r *http.Request) {
@@ -482,5 +485,69 @@ func TestClientUnsupportedTarget(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "unsupported platform") {
 		t.Errorf("unexpected error message: %v", err)
+	}
+}
+
+func TestCredentialsOverHTTPRejected(t *testing.T) {
+	// The URL points at an unroutable address: the security check must
+	// fire before any connection is attempted, so the test never needs
+	// the network.
+	c := New("http://user:supersecret@mirror.example.invalid/ocp/")
+
+	_, err := c.ListVersions(context.Background())
+	if err == nil {
+		t.Fatal("expected an error for credential-bearing HTTP mirror URL")
+	}
+	if !strings.Contains(err.Error(), "use HTTPS") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// The password must not leak into the error.
+	if strings.Contains(err.Error(), "supersecret") {
+		t.Fatalf("error message leaks credentials: %v", err)
+	}
+}
+
+func TestErrorMessagesRedactCredentials(t *testing.T) {
+	// A connection failure against a credentialed HTTPS URL must not
+	// echo the password back in the error. (HTTP URLs with credentials
+	// are rejected outright before any connection is attempted.)
+	c := New("https://user:supersecret@127.0.0.1:1/ocp/")
+	_, err := c.ListVersions(context.Background())
+	if err == nil {
+		t.Fatal("expected a connection error")
+	}
+	if strings.Contains(err.Error(), "supersecret") {
+		t.Fatalf("error message leaks credentials: %v", err)
+	}
+	if !strings.Contains(err.Error(), "redacted") {
+		t.Fatalf("expected the URL to be redacted in: %v", err)
+	}
+}
+
+func TestMetadataRequestsAreBounded(t *testing.T) {
+	oldTimeout := metadataTimeout
+	metadataTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { metadataTimeout = oldTimeout })
+
+	block := make(chan struct{})
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		<-block
+	})
+	srv := httptest.NewServer(mux)
+	// Cleanup runs LIFO, so the handler must be unblocked by the
+	// last-registered callback, which runs first — otherwise Close
+	// would wait on the blocked handler forever.
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(block) })
+
+	c := New(srv.URL + "/")
+
+	start := time.Now()
+	if _, err := c.ListVersions(context.Background()); err == nil {
+		t.Fatal("expected the stalled listing to time out")
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("ListVersions took %v; the metadata timeout was not applied", elapsed)
 	}
 }
