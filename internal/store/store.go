@@ -8,10 +8,12 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/nikitabugrovsky/oi/internal/mirror"
@@ -91,10 +93,37 @@ func (s *Store) EnsureLayout() error {
 	return nil
 }
 
-// IsInstalled reports whether version has a binary present on disk.
-func (s *Store) IsInstalled(version string) bool {
+// validVersionName rejects version strings that could resolve outside the
+// versions directory — path separators, traversal, or hidden dotfile
+// names — while still accepting every published release tag (including
+// pre-release tags like 4.23.0-ec.1).
+func validVersionName(version string) error {
+	if version == "" {
+		return errors.New("empty version")
+	}
+	if strings.ContainsAny(version, `/\`) || strings.ContainsRune(version, 0) {
+		return fmt.Errorf("invalid version %q: path separators are not allowed", version)
+	}
+	if strings.HasPrefix(version, ".") {
+		return fmt.Errorf("invalid version %q: hidden or relative names are not allowed", version)
+	}
+	return nil
+}
+
+// IsInstalled reports whether version has a binary present on disk. A
+// version directory that exists but cannot be inspected (e.g. a
+// permissions problem) is reported as an error, not as a missing
+// version, so callers don't start a redundant download or silently hide
+// the problem.
+func (s *Store) IsInstalled(version string) (bool, error) {
 	info, err := os.Stat(s.BinaryPath(version))
-	return err == nil && !info.IsDir()
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("inspecting %s: %w", s.BinaryPath(version), err)
+	}
+	return !info.IsDir(), nil
 }
 
 // Installed returns every installed version for the store's target,
@@ -113,7 +142,11 @@ func (s *Store) Installed() ([]string, error) {
 		if !e.IsDir() {
 			continue
 		}
-		if s.IsInstalled(e.Name()) {
+		installed, err := s.IsInstalled(e.Name())
+		if err != nil {
+			return nil, err
+		}
+		if installed {
 			versions = append(versions, e.Name())
 		}
 	}
@@ -141,7 +174,14 @@ func (s *Store) Current() (string, error) {
 // Use atomically points the active symlink at an installed version. It
 // fails if the version is not installed.
 func (s *Store) Use(version string) error {
-	if !s.IsInstalled(version) {
+	if err := validVersionName(version); err != nil {
+		return err
+	}
+	installed, err := s.IsInstalled(version)
+	if err != nil {
+		return err
+	}
+	if !installed {
 		return fmt.Errorf("%s is not installed (run: oi install %s)", version, version)
 	}
 	if err := s.EnsureLayout(); err != nil {
@@ -150,14 +190,22 @@ func (s *Store) Use(version string) error {
 
 	target := s.BinaryPath(version)
 	link := s.ActiveLink()
-	tmp := link + ".tmp"
 
-	_ = os.Remove(tmp)
+	// Stage the new symlink under a unique per-activation directory so
+	// two concurrent activations (e.g. simultaneous `install --use`)
+	// cannot clobber each other's temporary link, then publish it with
+	// an atomic rename.
+	tmpDir, err := os.MkdirTemp(s.BinDir(), ".activate-*")
+	if err != nil {
+		return fmt.Errorf("creating staging directory: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tmpDir) }()
+	tmp := filepath.Join(tmpDir, binaryName)
+
 	if err := os.Symlink(target, tmp); err != nil {
 		return fmt.Errorf("creating symlink: %w", err)
 	}
 	if err := os.Rename(tmp, link); err != nil {
-		_ = os.Remove(tmp)
 		return fmt.Errorf("activating %s: %w", version, err)
 	}
 	return nil
@@ -172,12 +220,18 @@ func (s *Store) Use(version string) error {
 // version's binary) means it never needs to be touched again: switching
 // versions with Use continues to work through it transparently.
 //
-// If path already points at ActiveLink, this is a no-op. If it exists as
-// something else (a plain file, or a symlink elsewhere), it is left alone
-// unless force is true, in which case it is renamed aside (and the backup
-// path is returned) before the new symlink is created.
+// If path already points at ActiveLink — including when path *is*
+// ActiveLink itself (e.g. OI_HOME=~/.local) — this is a no-op. If it
+// exists as something else (a plain file, or a symlink elsewhere), it is
+// left alone unless force is true, in which case it is renamed aside
+// (and the backup path is returned) before the new symlink is created.
 func (s *Store) LinkExternal(path string, force bool) (backup string, err error) {
 	link := s.ActiveLink()
+
+	// Replacing the active link with a link to itself would destroy it.
+	if filepath.Clean(path) == filepath.Clean(link) {
+		return "", nil
+	}
 
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -201,23 +255,21 @@ func (s *Store) LinkExternal(path string, force bool) (backup string, err error)
 		if !force {
 			return "", fmt.Errorf("%s already exists as a symlink to %s; pass --force to relink it to %s", path, existing, link)
 		}
-		if err := os.Remove(path); err != nil {
-			return "", fmt.Errorf("removing existing symlink %s: %w", path, err)
-		}
-		if err := os.Symlink(link, path); err != nil {
-			return "", fmt.Errorf("linking %s: %w", path, err)
-		}
-		return "", nil
+		return s.replaceWithBackup(path, link)
 	}
 
 	if !force {
 		return "", fmt.Errorf("%s already exists and isn't managed by oi; pass --force to replace it (the existing file will be backed up, not deleted)", path)
 	}
 
-	backup = path + ".pre-oi"
-	if _, statErr := os.Lstat(backup); statErr == nil {
-		backup = fmt.Sprintf("%s.pre-oi.%s", path, time.Now().Format("20060102-150405"))
-	}
+	return s.replaceWithBackup(path, link)
+}
+
+// replaceWithBackup moves the existing file or symlink at path aside to
+// a collision-free backup name, points path at link, and restores the
+// original if creating the replacement fails.
+func (s *Store) replaceWithBackup(path, link string) (backup string, err error) {
+	backup = reserveBackupPath(path)
 	if err := os.Rename(path, backup); err != nil {
 		return "", fmt.Errorf("backing up %s: %w", path, err)
 	}
@@ -228,11 +280,34 @@ func (s *Store) LinkExternal(path string, force bool) (backup string, err error)
 	return backup, nil
 }
 
+// reserveBackupPath returns a backup destination for path that doesn't
+// collide with any existing file, so repeated forced replacements never
+// overwrite an earlier backup.
+func reserveBackupPath(path string) string {
+	candidate := path + ".pre-oi"
+	if _, err := os.Lstat(candidate); err != nil {
+		return candidate
+	}
+	for suffix := time.Now().UnixNano(); ; suffix++ {
+		candidate = fmt.Sprintf("%s.pre-oi.%d", path, suffix)
+		if _, err := os.Lstat(candidate); err != nil {
+			return candidate
+		}
+	}
+}
+
 // Remove deletes an installed version. If it is the active version, Remove
 // refuses unless force is true, in which case the active symlink is also
 // cleared.
 func (s *Store) Remove(version string, force bool) error {
-	if !s.IsInstalled(version) {
+	if err := validVersionName(version); err != nil {
+		return err
+	}
+	installed, err := s.IsInstalled(version)
+	if err != nil {
+		return err
+	}
+	if !installed {
 		return fmt.Errorf("%s is not installed", version)
 	}
 

@@ -47,7 +47,11 @@ type Options struct {
 // binary at <store>/versions/<target>/<version>/openshift-install. Nothing
 // is left in a partial state if any step fails.
 func (in *Installer) Install(ctx context.Context, version string, opts Options) error {
-	if in.Store.IsInstalled(version) {
+	installed, err := in.Store.IsInstalled(version)
+	if err != nil {
+		return err
+	}
+	if installed {
 		if opts.Use {
 			return in.Store.Use(version)
 		}
