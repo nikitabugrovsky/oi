@@ -128,7 +128,7 @@ func TestDiscoverCIStreams(t *testing.T) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		w.Write(data)
+		_, _ = w.Write(data)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -181,13 +181,13 @@ func TestClientListCIReleases(t *testing.T) {
 	// losing the releases found elsewhere.
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		w.Write(indexHTML)
+		_, _ = w.Write(indexHTML)
 	})
 	mux.HandleFunc("/releasestream/4-stable", func(w http.ResponseWriter, r *http.Request) {
-		w.Write(stableHTML)
+		_, _ = w.Write(stableHTML)
 	})
 	mux.HandleFunc("/releasestream/4-dev-preview", func(w http.ResponseWriter, r *http.Request) {
-		w.Write(devPreviewHTML)
+		_, _ = w.Write(devPreviewHTML)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -227,7 +227,7 @@ func TestClientListCIReleasesFallsBackToKnownStreamsOnDiscoveryFailure(t *testin
 	// Root index 404s, so stream discovery fails and the client must fall
 	// back to knownCIStreams instead of returning nothing.
 	mux.HandleFunc("/releasestream/4-stable", func(w http.ResponseWriter, r *http.Request) {
-		w.Write(stableHTML)
+		_, _ = w.Write(stableHTML)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -255,7 +255,7 @@ func TestParseChecksums(t *testing.T) {
 	if err != nil {
 		t.Fatalf("opening fixture: %v", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	sums, err := ParseChecksums(f)
 	if err != nil {
@@ -345,13 +345,13 @@ func TestClientListVersionsAndDownload(t *testing.T) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ocp/", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`<a href="` + version + `/">` + version + `/</a> <a href="latest/">latest/</a>`))
+		_, _ = w.Write([]byte(`<a href="` + version + `/">` + version + `/</a> <a href="latest/">latest/</a>`))
 	})
 	mux.HandleFunc("/ocp/"+version+"/sha256sum.txt", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(checksumLine))
+		_, _ = w.Write([]byte(checksumLine))
 	})
 	mux.HandleFunc("/ocp/"+version+"/openshift-install-linux-"+version+".tar.gz", func(w http.ResponseWriter, r *http.Request) {
-		w.Write(tarball)
+		_, _ = w.Write(tarball)
 	})
 
 	srv := httptest.NewServer(mux)
@@ -401,10 +401,10 @@ func TestClientReleaseControllerFallback(t *testing.T) {
 	// own: /actual-location/<version>/... rather than /<version>/...
 	artifactsMux := http.NewServeMux()
 	artifactsMux.HandleFunc("/actual-location/"+version+"/sha256sum.txt", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(checksumLine))
+		_, _ = w.Write([]byte(checksumLine))
 	})
 	artifactsMux.HandleFunc("/actual-location/"+version+"/"+artifactName, func(w http.ResponseWriter, r *http.Request) {
-		w.Write(tarball)
+		_, _ = w.Write(tarball)
 	})
 	artifactsSrv := httptest.NewServer(artifactsMux)
 	defer artifactsSrv.Close()
@@ -413,7 +413,7 @@ func TestClientReleaseControllerFallback(t *testing.T) {
 	rcMux := http.NewServeMux()
 	rcMux.HandleFunc("/releasestream/4-dev-preview/release/"+version, func(w http.ResponseWriter, r *http.Request) {
 		requestedPages = append(requestedPages, r.URL.Path)
-		fmt.Fprintf(w, `<a href="%s/actual-location/%s">Download the installer</a>`, artifactsSrv.URL, version)
+		_, _ = fmt.Fprintf(w, `<a href="%s/actual-location/%s">Download the installer</a>`, artifactsSrv.URL, version)
 	})
 	rcSrv := httptest.NewServer(rcMux)
 	defer rcSrv.Close()

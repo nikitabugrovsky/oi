@@ -69,7 +69,7 @@ func newFakeMirror(t *testing.T, versions ...string) *fakeMirror {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(listing.String()))
+		_, _ = w.Write([]byte(listing.String()))
 	})
 	for _, v := range versions {
 		v := v
@@ -78,15 +78,15 @@ func newFakeMirror(t *testing.T, versions ...string) *fakeMirror {
 			if fm.corruptChecksums {
 				line = strings.Repeat("0", 64) + "  " + fm.artifactName[v] + "\n"
 			}
-			w.Write([]byte(line))
+			_, _ = w.Write([]byte(line))
 		})
 		mux.HandleFunc("/"+v+"/"+fm.artifactName[v], func(w http.ResponseWriter, r *http.Request) {
-			w.Write(fm.tarballs[v])
+			_, _ = w.Write(fm.tarballs[v])
 		})
 	}
 
 	fm.Server = httptest.NewServer(mux)
-	t.Cleanup(fm.Server.Close)
+	t.Cleanup(fm.Close)
 	return fm
 }
 
@@ -272,7 +272,7 @@ func TestInstallAlreadyInstalledDoesNotHitNetwork(t *testing.T) {
 	}
 
 	// Shut the mirror down: the second install must be a pure no-op.
-	fm.Server.Close()
+	fm.Close()
 
 	out, err := run(t, home, fm.URL, "install", "4.22.19")
 	if err != nil {

@@ -61,10 +61,10 @@ func newTestServer(t *testing.T, ts *testServer) *httptest.Server {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ocp/"+ts.version+"/sha256sum.txt", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(checksumLine))
+		_, _ = w.Write([]byte(checksumLine))
 	})
 	mux.HandleFunc("/ocp/"+ts.version+"/"+ts.artifactName, func(w http.ResponseWriter, r *http.Request) {
-		w.Write(ts.tarball)
+		_, _ = w.Write(ts.tarball)
 	})
 	return httptest.NewServer(mux)
 }

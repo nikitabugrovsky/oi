@@ -81,11 +81,11 @@ func (in *Installer) Install(ctx context.Context, version string, opts Options) 
 		return fmt.Errorf("creating temp file: %w", err)
 	}
 	tmpPath := tmpFile.Name()
-	defer os.Remove(tmpPath)
-	defer tmpFile.Close()
+	defer func() { _ = os.Remove(tmpPath) }()
+	defer func() { _ = tmpFile.Close() }()
 
 	hasher := sha256.New()
-	var dest io.Writer = io.MultiWriter(tmpFile, hasher)
+	var dest = io.MultiWriter(tmpFile, hasher)
 	if opts.Progress != nil {
 		// Best-effort: a failed HEAD just means progress reports lack a
 		// known total, it never blocks the download itself.
@@ -115,7 +115,7 @@ func (in *Installer) Install(ctx context.Context, version string, opts Options) 
 	if err != nil {
 		return fmt.Errorf("creating staging directory: %w", err)
 	}
-	defer os.RemoveAll(stagingDir)
+	defer func() { _ = os.RemoveAll(stagingDir) }()
 
 	if err := extractBinary(tmpFile, stagingDir); err != nil {
 		return fmt.Errorf("unpacking %s: %w", artifactName, err)
@@ -140,7 +140,7 @@ func extractBinary(r io.Reader, destDir string) error {
 	if err != nil {
 		return fmt.Errorf("opening gzip stream: %w", err)
 	}
-	defer gz.Close()
+	defer func() { _ = gz.Close() }()
 
 	tr := tar.NewReader(gz)
 	found := false
@@ -164,7 +164,7 @@ func extractBinary(r io.Reader, destDir string) error {
 			return fmt.Errorf("creating %s: %w", binaryName, err)
 		}
 		if _, err := io.Copy(out, tr); err != nil {
-			out.Close()
+			_ = out.Close()
 			return fmt.Errorf("writing %s: %w", binaryName, err)
 		}
 		if err := out.Close(); err != nil {

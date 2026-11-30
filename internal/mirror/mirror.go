@@ -120,11 +120,11 @@ func (c *Client) get(ctx context.Context, url string) (*http.Response, error) {
 		return nil, fmt.Errorf("fetching %s: %w", url, err)
 	}
 	if resp.StatusCode == http.StatusNotFound {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		return nil, fmt.Errorf("fetching %s: %w", url, errNotFound)
 	}
 	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		return nil, fmt.Errorf("fetching %s: unexpected status %s", url, resp.Status)
 	}
 	return resp, nil
@@ -204,7 +204,7 @@ func (c *Client) resolveFallbackBase(ctx context.Context, version string) (strin
 			continue
 		}
 		body, readErr := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
 			errs = append(errs, fmt.Sprintf("%s: status %s", stream, resp.Status))
 			continue
@@ -236,7 +236,7 @@ func (c *Client) ListVersions(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -323,7 +323,7 @@ func (c *Client) discoverCIStreams(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -352,7 +352,7 @@ func (c *Client) listStreamReleases(ctx context.Context, stream string) (map[str
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -380,7 +380,7 @@ func (c *Client) Checksums(ctx context.Context, version string) (map[string]stri
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	sums, err := ParseChecksums(resp.Body)
 	if err != nil {
@@ -466,7 +466,7 @@ func (c *Client) head(ctx context.Context, url string) (status int, size int64, 
 	if err != nil {
 		return 0, -1, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	return resp.StatusCode, resp.ContentLength, nil
 }
 
@@ -513,6 +513,6 @@ func (c *Client) Download(ctx context.Context, version string, t Target, w io.Wr
 	if err != nil {
 		return 0, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	return io.Copy(w, resp.Body)
 }
