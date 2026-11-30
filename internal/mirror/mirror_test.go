@@ -7,10 +7,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -425,6 +427,7 @@ func TestClientReleaseControllerFallback(t *testing.T) {
 	// every direct request 404s and the fallback must kick in.
 	c := New(artifactsSrv.URL + "/wrong-base/")
 	c.ReleaseControllerBaseURL = rcSrv.URL + "/"
+	c.allowFallback = true // the CI source opts in; custom mirrors don't
 
 	sums, err := c.Checksums(context.Background(), version)
 	if err != nil {
@@ -470,10 +473,118 @@ func TestClientReleaseControllerFallbackAllStreams404(t *testing.T) {
 
 	c := New(artifactsSrv.URL + "/")
 	c.ReleaseControllerBaseURL = rcSrv.URL + "/"
+	c.allowFallback = true
 
 	_, err := c.Checksums(context.Background(), version)
 	if err == nil {
 		t.Fatal("expected an error when both the guess and the fallback fail")
+	}
+}
+
+func TestFallbackDisabledForCustomMirrors(t *testing.T) {
+	const version = "4.22.19"
+
+	// A release controller that would happily hand out a fallback
+	// location; it must never be contacted for a custom mirror.
+	var rcRequests int
+	rcMux := http.NewServeMux()
+	rcMux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		rcRequests++
+		_, _ = fmt.Fprintf(w, `<a href="http://elsewhere.example/actual-location">Download the installer</a>`)
+	})
+	rcSrv := httptest.NewServer(rcMux)
+	t.Cleanup(rcSrv.Close)
+
+	// The custom mirror has nothing for this version.
+	mirrorSrv := httptest.NewServer(http.NewServeMux())
+	t.Cleanup(mirrorSrv.Close)
+
+	c := New(mirrorSrv.URL + "/")
+	c.ReleaseControllerBaseURL = rcSrv.URL + "/"
+
+	_, err := c.Checksums(context.Background(), version)
+	if err == nil {
+		t.Fatal("expected an error when the custom mirror has no checksums")
+	}
+	if !errors.Is(err, errNotFound) {
+		t.Fatalf("expected the original missing-artifact error, got: %v", err)
+	}
+	if rcRequests != 0 {
+		t.Fatalf("custom mirror must not fall back to the public release controller (got %d requests)", rcRequests)
+	}
+}
+
+func TestArtifactSizeProbeDoesNotChangeDownloadSource(t *testing.T) {
+	const version = "4.22.19"
+	target := Target{OS: "linux", Arch: "amd64"}
+	name, err := ArtifactName(version, target)
+	if err != nil {
+		t.Fatalf("ArtifactName: %v", err)
+	}
+	tarball := []byte("fake tarball bytes")
+
+	// The primary mirror rejects HEAD (e.g. a misconfigured proxy) but
+	// serves the archive over GET just fine.
+	var primaryGETs, fallbackGETs int
+	primaryMux := http.NewServeMux()
+	primaryMux.HandleFunc("/"+version+"/"+name, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		primaryGETs++
+		_, _ = w.Write(tarball)
+	})
+	primarySrv := httptest.NewServer(primaryMux)
+	t.Cleanup(primarySrv.Close)
+
+	// The fallback host would also serve the archive; the progress probe
+	// may consult it, but the download itself must not be redirected
+	// there while the primary GET works.
+	fallbackMux := http.NewServeMux()
+	fallbackMux.HandleFunc("/actual-location/"+version+"/"+name, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.Header().Set("Content-Length", strconv.Itoa(len(tarball)))
+			return
+		}
+		fallbackGETs++
+		_, _ = w.Write(tarball)
+	})
+	fallbackSrv := httptest.NewServer(fallbackMux)
+	t.Cleanup(fallbackSrv.Close)
+
+	rcMux := http.NewServeMux()
+	rcMux.HandleFunc("/releasestream/4-dev-preview/release/"+version, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprintf(w, `<a href="%s/actual-location/%s">Download the installer</a>`, fallbackSrv.URL, version)
+	})
+	rcSrv := httptest.NewServer(rcMux)
+	t.Cleanup(rcSrv.Close)
+
+	c := New(primarySrv.URL + "/")
+	c.ReleaseControllerBaseURL = rcSrv.URL + "/"
+	c.allowFallback = true
+
+	// The size probe resolves the fallback (only the fallback answers
+	// HEAD) and must report the size without caching that resolution.
+	size, err := c.ArtifactSize(context.Background(), version, target)
+	if err != nil || size != int64(len(tarball)) {
+		t.Fatalf("ArtifactSize = %d, %v; want %d, nil", size, err, len(tarball))
+	}
+
+	// The download must still stream from the primary mirror.
+	var downloaded bytes.Buffer
+	n, err := c.Download(context.Background(), version, target, &downloaded)
+	if err != nil {
+		t.Fatalf("Download: %v", err)
+	}
+	if n != int64(len(tarball)) || !bytes.Equal(downloaded.Bytes(), tarball) {
+		t.Fatalf("Download returned unexpected bytes (n=%d, want %d)", n, len(tarball))
+	}
+	if primaryGETs != 1 {
+		t.Fatalf("expected exactly one GET to the primary mirror, got %d", primaryGETs)
+	}
+	if fallbackGETs != 0 {
+		t.Fatalf("the progress probe changed the download source (%d GETs to the fallback)", fallbackGETs)
 	}
 }
 

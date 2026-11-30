@@ -133,6 +133,10 @@ If you run an internal mirror with the same directory layout as
 oi --mirror-url https://mirror.example.internal/openshift-v4/clients/ocp/ list-remote
 ```
 
+oi never falls back to public OpenShift hosts when `--mirror-url` is set:
+if the mirror doesn't have an artifact, the operation fails rather than
+reaching outside your network.
+
 ## Pre-release / engineering builds (`--source ci`)
 
 `--source ci` points oi at `openshift-release-artifacts.apps.ci.l2s4.p1.openshiftapps.com`,
