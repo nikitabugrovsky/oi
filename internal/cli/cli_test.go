@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nbugrovs/oi/internal/mirror"
-	"github.com/nbugrovs/oi/internal/store"
+	"github.com/nikitabugrovsky/oi/internal/mirror"
+	"github.com/nikitabugrovsky/oi/internal/store"
 )
 
 // fakeMirror is an in-process stand-in for the OpenShift client mirror,

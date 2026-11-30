@@ -14,7 +14,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/nbugrovs/oi/internal/semverutil"
+	"github.com/nikitabugrovsky/oi/internal/semverutil"
 )
 
 // DefaultBaseURL is the public OpenShift client mirror.

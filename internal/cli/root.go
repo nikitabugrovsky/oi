@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/nbugrovs/oi/internal/mirror"
-	"github.com/nbugrovs/oi/internal/store"
+	"github.com/nikitabugrovsky/oi/internal/mirror"
+	"github.com/nikitabugrovsky/oi/internal/store"
 )
 
 type app struct {

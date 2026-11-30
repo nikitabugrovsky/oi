@@ -13,8 +13,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/nbugrovs/oi/internal/mirror"
-	"github.com/nbugrovs/oi/internal/store"
+	"github.com/nikitabugrovsky/oi/internal/mirror"
+	"github.com/nikitabugrovsky/oi/internal/store"
 )
 
 const binaryName = "openshift-install"

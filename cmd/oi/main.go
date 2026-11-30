@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/nbugrovs/oi/internal/cli"
+	"github.com/nikitabugrovsky/oi/internal/cli"
 )
 
 func main() {

@@ -1,4 +1,4 @@
-module github.com/nbugrovs/oi
+module github.com/nikitabugrovsky/oi
 
 go 1.26.8
 

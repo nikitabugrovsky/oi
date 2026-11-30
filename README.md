@@ -1,8 +1,8 @@
 # oi
 
-[![CI](https://github.com/nbugrovs/oi/actions/workflows/ci.yml/badge.svg)](https://github.com/nbugrovs/oi/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/nbugrovs/oi.svg)](https://pkg.go.dev/github.com/nbugrovs/oi)
-[![codecov](https://codecov.io/gh/nbugrovs/oi/graph/badge.svg)](https://codecov.io/gh/nbugrovs/oi)
+[![CI](https://github.com/nikitabugrovsky/oi/actions/workflows/ci.yml/badge.svg)](https://github.com/nikitabugrovsky/oi/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/nikitabugrovsky/oi.svg)](https://pkg.go.dev/github.com/nikitabugrovsky/oi)
+[![codecov](https://codecov.io/gh/nikitabugrovsky/oi/graph/badge.svg)](https://codecov.io/gh/nikitabugrovsky/oi)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 A small version manager for the `openshift-install` binary, modeled on tools
@@ -15,7 +15,7 @@ via a managed symlink.
 ## Install
 
 Prebuilt binaries for Linux and macOS (amd64/arm64) are attached to every
-[GitHub release](https://github.com/nbugrovs/oi/releases). Download the
+[GitHub release](https://github.com/nikitabugrovsky/oi/releases). Download the
 tarball for your platform, extract the `oi` binary, and put it somewhere on
 your `PATH`.
 
@@ -25,7 +25,7 @@ Or build from source (requires Go):
 go build -o ~/.local/bin/oi ./cmd/oi
 ```
 
-(or `go install github.com/nbugrovs/oi/cmd/oi@latest`)
+(or `go install github.com/nikitabugrovsky/oi/cmd/oi@latest`)
 
 Then either add `~/.oi/bin` to your `PATH`:
 

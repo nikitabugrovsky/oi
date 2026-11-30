@@ -14,8 +14,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/nbugrovs/oi/internal/mirror"
-	"github.com/nbugrovs/oi/internal/semverutil"
+	"github.com/nikitabugrovsky/oi/internal/mirror"
+	"github.com/nikitabugrovsky/oi/internal/semverutil"
 )
 
 const binaryName = "openshift-install"
