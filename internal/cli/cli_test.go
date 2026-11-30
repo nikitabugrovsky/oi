@@ -489,6 +489,29 @@ func TestUnknownSource(t *testing.T) {
 	}
 }
 
+func TestProgressPrinterRateLimitsAndFinalizes(t *testing.T) {
+	print := newProgressPrinter()
+
+	// Two rapid intermediate updates: only the first prints.
+	intermediate := captureStdout(t, func() {
+		print(100, 1000, false)
+		print(200, 1000, false)
+	})
+	if got := strings.Count(intermediate, "\r"); got != 1 {
+		t.Fatalf("expected exactly one throttled intermediate update, got %d in %q", got, intermediate)
+	}
+
+	// The final update always prints — even immediately after an
+	// intermediate one — and carries the true byte count, including
+	// when the mirror under-reported the total.
+	final := captureStdout(t, func() {
+		print(1536, 1000, true)
+	})
+	if !strings.Contains(final, "1.5 KiB") {
+		t.Fatalf("expected final count of 1.5 KiB, got %q", final)
+	}
+}
+
 func TestExpandHome(t *testing.T) {
 	cases := []struct {
 		home, path, want string

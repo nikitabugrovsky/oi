@@ -38,9 +38,11 @@ type Options struct {
 	// default and should only be disabled for debugging or mirrors that
 	// don't publish checksums.
 	SkipVerify bool
-	// Progress, if set, is called with bytes downloaded so far and the
-	// total size (0 if unknown) as the download proceeds.
-	Progress func(downloaded, total int64)
+	// Progress, if set, is called with the bytes downloaded so far and
+	// the total size (negative or zero if unknown) as the download
+	// proceeds, and once more with done=true carrying the final byte
+	// count after the download completes.
+	Progress func(downloaded, total int64, done bool)
 }
 
 // ActivationError reports that a version was installed successfully but
@@ -105,15 +107,26 @@ func (in *Installer) Install(ctx context.Context, version string, opts Options) 
 
 	hasher := sha256.New()
 	var dest = io.MultiWriter(tmpFile, hasher)
+	var total int64 = -1
 	if opts.Progress != nil {
 		// Best-effort: a failed HEAD just means progress reports lack a
 		// known total, it never blocks the download itself.
-		total, _ := in.Mirror.ArtifactSize(ctx, version, in.Store.Target)
-		dest = &progressWriter{w: dest, total: total, onWrite: opts.Progress}
+		total, _ = in.Mirror.ArtifactSize(ctx, version, in.Store.Target)
+		dest = &progressWriter{
+			w:       dest,
+			total:   total,
+			onWrite: func(downloaded, ttl int64) { opts.Progress(downloaded, ttl, false) },
+		}
 	}
 
-	if _, err := in.Mirror.Download(ctx, version, in.Store.Target, dest); err != nil {
+	n, err := in.Mirror.Download(ctx, version, in.Store.Target, dest)
+	if err != nil {
 		return fmt.Errorf("downloading %s: %w", artifactName, err)
+	}
+	if opts.Progress != nil {
+		// Emit the final byte count exactly once, including when the
+		// total was unknown or the mirror under-reported it.
+		opts.Progress(n, total, true)
 	}
 
 	if !opts.SkipVerify {
