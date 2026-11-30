@@ -43,6 +43,21 @@ type Options struct {
 	Progress func(downloaded, total int64)
 }
 
+// ActivationError reports that a version was installed successfully but
+// could not be activated afterwards (Store.Use failed). The installation
+// is kept on disk, so a later retry with "oi use <version>" can activate
+// it without downloading again.
+type ActivationError struct {
+	Version string
+	Err     error
+}
+
+func (e *ActivationError) Error() string {
+	return fmt.Sprintf("installed %s but failed to activate it (retry with 'oi use %s'): %v", e.Version, e.Version, e.Err)
+}
+
+func (e *ActivationError) Unwrap() error { return e.Err }
+
 // Install downloads, verifies, and unpacks a version, then installs the
 // binary at <store>/versions/<target>/<version>/openshift-install. Nothing
 // is left in a partial state if any step fails.
@@ -130,7 +145,9 @@ func (in *Installer) Install(ctx context.Context, version string, opts Options) 
 	}
 
 	if opts.Use {
-		return in.Store.Use(version)
+		if err := in.Store.Use(version); err != nil {
+			return &ActivationError{Version: version, Err: err}
+		}
 	}
 	return nil
 }
@@ -139,6 +156,11 @@ func (in *Installer) Install(ctx context.Context, version string, opts Options) 
 // from r and writes it, executable, into destDir. The mirror's tarballs are
 // flat (just "openshift-install" and "README.md"), but extraction tolerates
 // a single nesting level defensively.
+//
+// The whole archive is consumed — remaining entries are drained and the
+// gzip stream is read to EOF — before returning success: gzip.Reader.Close
+// does not validate unread data, so with --skip-verify this is the only
+// guard against publishing a binary out of a truncated archive.
 func extractBinary(r io.Reader, destDir string) error {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
@@ -156,10 +178,7 @@ func extractBinary(r io.Reader, destDir string) error {
 		if err != nil {
 			return fmt.Errorf("reading tar entry: %w", err)
 		}
-		if hdr.Typeflag != tar.TypeReg {
-			continue
-		}
-		if filepath.Base(hdr.Name) != binaryName {
+		if found || hdr.Typeflag != tar.TypeReg || filepath.Base(hdr.Name) != binaryName {
 			continue
 		}
 
@@ -175,11 +194,16 @@ func extractBinary(r io.Reader, destDir string) error {
 			return err
 		}
 		found = true
-		break
 	}
 
 	if !found {
 		return fmt.Errorf("archive did not contain a %q entry", binaryName)
+	}
+
+	// Drain the rest of the gzip stream so its trailer (CRC32 and size)
+	// is actually validated; a truncated or corrupt archive fails here.
+	if _, err := io.Copy(io.Discard, gz); err != nil {
+		return fmt.Errorf("validating archive: %w", err)
 	}
 	return nil
 }

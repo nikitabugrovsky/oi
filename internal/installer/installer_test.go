@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -182,7 +183,10 @@ func TestInstallChecksumMismatch(t *testing.T) {
 		t.Fatal("version should not be installed after a checksum mismatch")
 	}
 
-	entries, _ := os.ReadDir(s.VersionsDir())
+	entries, err := os.ReadDir(s.VersionsDir())
+	if err != nil {
+		t.Fatalf("reading versions directory: %v", err)
+	}
 	for _, e := range entries {
 		if e.Name() == version {
 			t.Fatal("version directory should not exist after a failed install")
@@ -211,6 +215,68 @@ func TestInstallSkipVerify(t *testing.T) {
 	}
 	if !installed {
 		t.Fatal("expected version to be installed when verification is skipped")
+	}
+}
+
+func TestInstallTruncatedArchiveFailsWithoutChecksums(t *testing.T) {
+	version := "4.22.19"
+	tarball := buildFakeTarball(t, "binary-contents")
+	// Cut off exactly the gzip trailer (8 bytes): the tar stream,
+	// including the end-of-archive markers, stays intact, so extraction
+	// finds the binary but the un-validated gzip trailer must be caught
+	// before the version is published.
+	srv := newTestServer(t, &testServer{
+		version:      version,
+		tarball:      tarball[:len(tarball)-8],
+		artifactName: "openshift-install-linux-" + version + ".tar.gz",
+	})
+	defer srv.Close()
+
+	in, s := newTestInstaller(t, srv)
+	err := in.Install(context.Background(), version, Options{SkipVerify: true})
+	if err == nil {
+		t.Fatal("expected an error installing from a truncated archive")
+	}
+	installed, isErr := s.IsInstalled(version)
+	if isErr != nil {
+		t.Fatalf("IsInstalled: %v", isErr)
+	}
+	if installed {
+		t.Fatal("version should not be installed from a truncated archive")
+	}
+}
+
+func TestInstallActivationFailureKeepsInstallation(t *testing.T) {
+	version := "4.22.19"
+	tarball := buildFakeTarball(t, "binary-contents")
+	srv := newTestServer(t, &testServer{
+		version:      version,
+		tarball:      tarball,
+		artifactName: "openshift-install-linux-" + version + ".tar.gz",
+	})
+	defer srv.Close()
+
+	in, s := newTestInstaller(t, srv)
+	// Occupy the active-link path with a directory so Store.Use fails
+	// after the version itself is installed and staged into place.
+	if err := os.MkdirAll(s.ActiveLink(), 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+
+	err := in.Install(context.Background(), version, Options{Use: true})
+	var actErr *ActivationError
+	if !errors.As(err, &actErr) {
+		t.Fatalf("expected an ActivationError, got %v", err)
+	}
+	if actErr.Version != version {
+		t.Fatalf("ActivationError.Version = %q, want %q", actErr.Version, version)
+	}
+	installed, isErr := s.IsInstalled(version)
+	if isErr != nil {
+		t.Fatalf("IsInstalled: %v", isErr)
+	}
+	if !installed {
+		t.Fatal("version should remain installed when only activation fails")
 	}
 }
 
