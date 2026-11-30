@@ -1,5 +1,10 @@
 # oi
 
+[![CI](https://github.com/nbugrovs/oi/actions/workflows/ci.yml/badge.svg)](https://github.com/nbugrovs/oi/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/nbugrovs/oi.svg)](https://pkg.go.dev/github.com/nbugrovs/oi)
+[![codecov](https://codecov.io/gh/nbugrovs/oi/graph/badge.svg)](https://codecov.io/gh/nbugrovs/oi)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 A small version manager for the `openshift-install` binary, modeled on tools
 like [bob](https://github.com/MordechaiHadad/bob) for Neovim. It downloads
 releases from the OpenShift client mirror (`mirror.openshift.com` by
@@ -9,9 +14,18 @@ via a managed symlink.
 
 ## Install
 
+Prebuilt binaries for Linux and macOS (amd64/arm64) are attached to every
+[GitHub release](https://github.com/nbugrovs/oi/releases). Download the
+tarball for your platform, extract the `oi` binary, and put it somewhere on
+your `PATH`.
+
+Or build from source (requires Go):
+
 ```sh
 go build -o ~/.local/bin/oi ./cmd/oi
 ```
+
+(or `go install github.com/nbugrovs/oi/cmd/oi@latest`)
 
 Then either add `~/.oi/bin` to your `PATH`:
 
@@ -163,3 +177,19 @@ make clean
 Tests cover HTML directory-listing parsing, checksum parsing, the full
 download/verify/extract/install flow (against an in-process fake mirror),
 and symlink/version-store management — no network access required.
+
+## Releasing
+
+Releases are cut by CI: pushing a `v*` tag triggers
+[GoReleaser](.goreleaser.yaml), which cross-compiles `oi` for linux/darwin
+on amd64/arm64 and publishes tarballs and checksums to a GitHub Release.
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+## License
+
+[MIT](LICENSE)
+

@@ -92,7 +92,7 @@ tidy-check: ## Fail if go.mod/go.sum are not tidy
 
 .PHONY: clean
 clean: ## Remove build artifacts
-	rm -rf $(BUILD_DIR) coverage.out
+	rm -rf $(BUILD_DIR) dist coverage.out
 
 .PHONY: ci
 ci: fmt-check vet lint test-race ## Everything CI should run
