@@ -65,21 +65,27 @@ func (a *app) newInstallCmd() *cobra.Command {
 
 // newProgressPrinter returns a progress callback that prints a
 // rate-limited, single-line byte counter to stdout so large downloads
-// don't flood the terminal with an update per read buffer.
-func newProgressPrinter() func(downloaded, total int64) {
+// don't flood the terminal (or redirected output) with an update per
+// read buffer. Intermediate updates always respect the throttle — even
+// once the reported total is reached, since the mirror may under-report
+// the size — and the final byte count is printed exactly once when the
+// download completes, including when the total was unknown.
+func newProgressPrinter() func(downloaded, total int64, done bool) {
 	var last time.Time
-	return func(downloaded, total int64) {
-		now := time.Now()
-		done := total > 0 && downloaded >= total
-		if !done && now.Sub(last) < 200*time.Millisecond {
-			return
-		}
-		last = now
+	show := func(downloaded, total int64) {
 		if total > 0 {
 			fmt.Printf("\r  %s / %s", humanBytes(downloaded), humanBytes(total))
 		} else {
 			fmt.Printf("\r  %s", humanBytes(downloaded))
 		}
+	}
+	return func(downloaded, total int64, done bool) {
+		now := time.Now()
+		if !done && now.Sub(last) < 200*time.Millisecond {
+			return
+		}
+		last = now
+		show(downloaded, total)
 	}
 }
 
