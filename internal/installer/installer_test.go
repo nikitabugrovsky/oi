@@ -95,7 +95,11 @@ func TestInstallSuccess(t *testing.T) {
 		t.Fatalf("Install: %v", err)
 	}
 
-	if !s.IsInstalled(version) {
+	installed, err := s.IsInstalled(version)
+	if err != nil {
+		t.Fatalf("IsInstalled: %v", err)
+	}
+	if !installed {
 		t.Fatal("expected version to be installed")
 	}
 
@@ -170,7 +174,11 @@ func TestInstallChecksumMismatch(t *testing.T) {
 	if !strings.Contains(err.Error(), "checksum mismatch") {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if s.IsInstalled(version) {
+	installed, err := s.IsInstalled(version)
+	if err != nil {
+		t.Fatalf("IsInstalled: %v", err)
+	}
+	if installed {
 		t.Fatal("version should not be installed after a checksum mismatch")
 	}
 
@@ -197,7 +205,11 @@ func TestInstallSkipVerify(t *testing.T) {
 	if err := in.Install(context.Background(), version, Options{SkipVerify: true}); err != nil {
 		t.Fatalf("Install with SkipVerify: %v", err)
 	}
-	if !s.IsInstalled(version) {
+	installed, err := s.IsInstalled(version)
+	if err != nil {
+		t.Fatalf("IsInstalled: %v", err)
+	}
+	if !installed {
 		t.Fatal("expected version to be installed when verification is skipped")
 	}
 }

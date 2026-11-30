@@ -297,7 +297,11 @@ func TestInstallChecksumMismatch(t *testing.T) {
 	}
 
 	s := store.New(home)
-	if s.IsInstalled("4.22.19") {
+	installed, err := s.IsInstalled("4.22.19")
+	if err != nil {
+		t.Fatalf("IsInstalled: %v", err)
+	}
+	if installed {
 		t.Fatal("version should not be installed after a checksum mismatch")
 	}
 }
@@ -310,7 +314,11 @@ func TestInstallSkipVerify(t *testing.T) {
 	if _, err := run(t, home, fm.URL, "install", "4.22.19", "--skip-verify"); err != nil {
 		t.Fatalf("install --skip-verify: %v", err)
 	}
-	if !store.New(home).IsInstalled("4.22.19") {
+	installed, err := store.New(home).IsInstalled("4.22.19")
+	if err != nil {
+		t.Fatalf("IsInstalled: %v", err)
+	}
+	if !installed {
 		t.Fatal("expected version to be installed when verification is skipped")
 	}
 }
@@ -400,7 +408,11 @@ func TestUninstall(t *testing.T) {
 		t.Fatalf("uninstall --force: %v", err)
 	}
 	s := store.New(home)
-	if s.IsInstalled("4.21.3") {
+	installed, err := s.IsInstalled("4.21.3")
+	if err != nil {
+		t.Fatalf("IsInstalled: %v", err)
+	}
+	if installed {
 		t.Fatal("version should be gone after uninstall --force")
 	}
 	if current, err := s.Current(); err != nil || current != "" {

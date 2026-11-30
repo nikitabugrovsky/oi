@@ -4,6 +4,7 @@ package cli
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -66,7 +67,15 @@ func (a *app) init() error {
 		}
 		home = h
 	}
-	a.store = store.New(home)
+	// Resolve a relative --home/$OI_HOME to an absolute path: symlinks
+	// written under <home>/bin record their targets as-is, and a relative
+	// target would resolve against the symlink's own directory rather
+	// than the working directory the command ran from.
+	absHome, err := filepath.Abs(home)
+	if err != nil {
+		return fmt.Errorf("resolving home directory %q: %w", home, err)
+	}
+	a.store = store.New(absHome)
 
 	baseURL := a.mirrorURL
 	if baseURL == "" {

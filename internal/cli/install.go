@@ -22,7 +22,11 @@ func (a *app) newInstallCmd() *cobra.Command {
 			ctx := cmd.Context()
 			a.warnIfCISource()
 
-			if a.store.IsInstalled(version) {
+			installed, err := a.store.IsInstalled(version)
+			if err != nil {
+				return err
+			}
+			if installed {
 				fmt.Printf("%s is already installed\n", version)
 				if use {
 					if err := a.store.Use(version); err != nil {
@@ -36,7 +40,7 @@ func (a *app) newInstallCmd() *cobra.Command {
 			in := installer.New(a.mirror, a.store)
 
 			fmt.Printf("installing openshift-install %s for %s...\n", version, a.store.Target)
-			err := in.Install(ctx, version, installer.Options{
+			err = in.Install(ctx, version, installer.Options{
 				Use:        use,
 				SkipVerify: skipVerify,
 				Progress:   newProgressPrinter(),
