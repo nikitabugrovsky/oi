@@ -10,9 +10,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/nikitabugrovsky/oi/internal/semverutil"
 )
@@ -93,6 +95,41 @@ type Client struct {
 	resolvedBases map[string]string // version -> fallback base URL, once resolved
 }
 
+// metadataTimeout bounds requests for listings, checksum files, and size
+// probes, so a mirror that accepts a connection but never responds can't
+// hang the CLI indefinitely. Archive downloads are deliberately not
+// subject to it: they stream under the caller's context and may
+// legitimately take a long time. Overridable in tests.
+var metadataTimeout = 30 * time.Second
+
+func withMetadataTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, metadataTimeout)
+}
+
+// checkSecureCredentials returns an error when u would send credential
+// userinfo — which net/http converts into HTTP Basic authentication —
+// over a non-HTTPS connection where a network observer could read it.
+// Anonymous HTTP access (e.g. internal mirrors) remains allowed.
+func checkSecureCredentials(u *url.URL) error {
+	if u.User != nil && u.Scheme != "https" {
+		return fmt.Errorf("refusing to send credentials to %s over HTTP; use HTTPS", u.Host)
+	}
+	return nil
+}
+
+// redactURL strips credential userinfo from rawURL so mirror passwords
+// never leak into error messages and logs.
+func redactURL(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
+	}
+	if u.User != nil {
+		u.User = url.User("redacted")
+	}
+	return u.String()
+}
+
 // New returns a Client pointed at baseURL. If baseURL is empty,
 // DefaultBaseURL is used.
 func New(baseURL string) *Client {
@@ -103,29 +140,40 @@ func New(baseURL string) *Client {
 		baseURL += "/"
 	}
 	return &Client{
-		BaseURL:                  baseURL,
-		HTTPClient:               http.DefaultClient,
+		BaseURL: baseURL,
+		HTTPClient: &http.Client{
+			// Defense in depth: never follow a redirect that would
+			// send credential userinfo over a non-HTTPS connection.
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				return checkSecureCredentials(req.URL)
+			},
+		},
 		ReleaseControllerBaseURL: defaultReleaseControllerBaseURL,
 		resolvedBases:            make(map[string]string),
 	}
 }
 
-func (c *Client) get(ctx context.Context, url string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+func (c *Client) get(ctx context.Context, rawURL string) (*http.Response, error) {
+	if u, err := url.Parse(rawURL); err == nil {
+		if err := checkSecureCredentials(u); err != nil {
+			return nil, err
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("fetching %s: %w", url, err)
+		return nil, fmt.Errorf("fetching %s: %w", redactURL(rawURL), err)
 	}
 	if resp.StatusCode == http.StatusNotFound {
 		_ = resp.Body.Close()
-		return nil, fmt.Errorf("fetching %s: %w", url, errNotFound)
+		return nil, fmt.Errorf("fetching %s: %w", redactURL(rawURL), errNotFound)
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
-		return nil, fmt.Errorf("fetching %s: unexpected status %s", url, resp.Status)
+		return nil, fmt.Errorf("fetching %s: unexpected status %s", redactURL(rawURL), resp.Status)
 	}
 	return resp, nil
 }
@@ -152,8 +200,8 @@ func (c *Client) rememberFallback(version, base string) {
 // sha256sum.txt), transparently resolving and retrying once via the
 // release-controller fallback if the guessed URL 404s.
 func (c *Client) getArtifact(ctx context.Context, version, filename string) (*http.Response, error) {
-	url := c.baseFor(version) + filename
-	resp, err := c.get(ctx, url)
+	fullURL := c.baseFor(version) + filename
+	resp, err := c.get(ctx, fullURL)
 	if err == nil {
 		return resp, nil
 	}
@@ -190,6 +238,9 @@ func candidateStreams(version string) []string {
 // stream and scraping the real "Download the installer" link, rather than
 // assuming CIArtifactsBaseURL's directory convention still holds.
 func (c *Client) resolveFallbackBase(ctx context.Context, version string) (string, error) {
+	ctx, cancel := withMetadataTimeout(ctx)
+	defer cancel()
+
 	streams := candidateStreams(version)
 	var errs []string
 	for _, stream := range streams {
@@ -232,6 +283,9 @@ func (c *Client) resolveFallbackBase(ctx context.Context, version string) (strin
 // the mirror (channel aliases such as "latest" or "fast-4.16" are
 // excluded), sorted newest first.
 func (c *Client) ListVersions(ctx context.Context) ([]string, error) {
+	ctx, cancel := withMetadataTimeout(ctx)
+	defer cancel()
+
 	resp, err := c.get(ctx, c.BaseURL)
 	if err != nil {
 		return nil, err
@@ -279,6 +333,9 @@ func ParseVersionIndex(html string) []string {
 // stream pages are the release-controller's authoritative, phase-labeled
 // record of what was actually built and accepted.
 func (c *Client) ListCIReleases(ctx context.Context) ([]string, error) {
+	ctx, cancel := withMetadataTimeout(ctx)
+	defer cancel()
+
 	streams, err := c.discoverCIStreams(ctx)
 	if err != nil {
 		streams = knownCIStreams
@@ -376,6 +433,9 @@ func ParseStreamReleases(html string) map[string]string {
 // Checksums fetches and parses sha256sum.txt for a version, returning a map
 // from artifact filename to its expected lowercase hex sha256 digest.
 func (c *Client) Checksums(ctx context.Context, version string) (map[string]string, error) {
+	ctx, cancel := withMetadataTimeout(ctx)
+	defer cancel()
+
 	resp, err := c.getArtifact(ctx, version, "sha256sum.txt")
 	if err != nil {
 		return nil, err
@@ -457,8 +517,13 @@ func (c *Client) ArtifactURL(version string, t Target) (string, error) {
 
 // head issues a HEAD request and reports the response's status and
 // Content-Length.
-func (c *Client) head(ctx context.Context, url string) (status int, size int64, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
+func (c *Client) head(ctx context.Context, rawURL string) (status int, size int64, err error) {
+	if u, parseErr := url.Parse(rawURL); parseErr == nil {
+		if err := checkSecureCredentials(u); err != nil {
+			return 0, -1, err
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, rawURL, nil)
 	if err != nil {
 		return 0, -1, err
 	}
@@ -476,6 +541,12 @@ func (c *Client) head(ctx context.Context, url string) (status int, size int64, 
 // even after a release-controller fallback attempt). A failure here is
 // never fatal to callers; it only affects progress reporting.
 func (c *Client) ArtifactSize(ctx context.Context, version string, t Target) (int64, error) {
+	// A stalled mirror must not delay the download itself: this probe is
+	// bounded by the metadata timeout, and any failure (including the
+	// timeout expiring) simply reports an unknown size.
+	ctx, cancel := withMetadataTimeout(ctx)
+	defer cancel()
+
 	name, err := ArtifactName(version, t)
 	if err != nil {
 		return -1, err
