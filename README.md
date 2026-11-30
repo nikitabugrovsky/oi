@@ -14,12 +14,30 @@ via a managed symlink.
 
 ## Install
 
-Prebuilt binaries for Linux and macOS (amd64/arm64) are attached to every
-[GitHub release](https://github.com/nikitabugrovsky/oi/releases). Download the
-tarball for your platform, extract the `oi` binary, and put it somewhere on
-your `PATH`.
+### Prebuilt binary (recommended)
 
-Or build from source (requires Go):
+One command — detects your OS/arch, downloads the latest release, verifies
+it against the release checksums, and installs to `~/.local/bin`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/nikitabugrovsky/oi/main/scripts/install.sh | sh
+```
+
+From a checkout of this repo, the same thing via make:
+
+```sh
+make install-release
+```
+
+Both honor `INSTALL_DIR=...` to choose a different destination (e.g.
+`INSTALL_DIR=/usr/local/bin`). Tarballs for Linux and macOS (amd64/arm64)
+are also attached to every
+[GitHub release](https://github.com/nikitabugrovsky/oi/releases) if you'd
+rather download and extract one by hand.
+
+### From source
+
+Requires Go:
 
 ```sh
 go build -o ~/.local/bin/oi ./cmd/oi
@@ -27,7 +45,8 @@ go build -o ~/.local/bin/oi ./cmd/oi
 
 (or `go install github.com/nikitabugrovsky/oi/cmd/oi@latest`)
 
-Then either add `~/.oi/bin` to your `PATH`:
+Then either add `~/.oi/bin` to your `PATH` (this is where oi points the
+active version's symlink):
 
 ```sh
 export PATH="$HOME/.oi/bin:$PATH"
@@ -165,6 +184,7 @@ make tidy-check   # fail if go.mod/go.sum aren't tidy
 make ci           # fmt-check + vet + lint + test-race
 make all          # fmt-check + vet + lint + test + build (default target)
 make install      # build and install to ~/.local/bin (override with INSTALL_DIR=...)
+make install-release  # download and install the latest published release for this platform
 make run ARGS="list-remote --limit 5"
 make clean
 ```

@@ -23,6 +23,10 @@ install: build ## Build and install oi to $(INSTALL_DIR) (override with INSTALL_
 	mkdir -p $(INSTALL_DIR)
 	install -m 0755 $(BUILD_DIR)/$(BINARY) $(INSTALL_DIR)/$(BINARY)
 
+.PHONY: install-release
+install-release: ## Download and install the latest release binary for this platform (INSTALL_DIR=...)
+	INSTALL_DIR=$(INSTALL_DIR) sh scripts/install.sh
+
 .PHONY: run
 run: ## Run oi with ARGS, e.g. make run ARGS="list-remote --limit 5"
 	$(GO) run $(CMD) $(ARGS)
